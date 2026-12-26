@@ -1024,8 +1024,9 @@ export function App() {
 
         <footer className="footer">
           <p>
-            Suprasūtā Media Extractor · Personal AI-notes &amp; learning archival utility · Strict SSRF, CSP, CSRF &amp;
-            Zip-Slip defenses enabled · Use responsibly and respect creator rights.
+            Suprasūtā Media Extractor <span className="mono">v20261226.2.0</span> · Personal AI-notes &amp; learning
+            archival utility · Strict SSRF, CSP, CSRF &amp; Zip-Slip defenses enabled · Use responsibly and respect
+            creator rights.
           </p>
         </footer>
       </div>
