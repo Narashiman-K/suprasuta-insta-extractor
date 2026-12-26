@@ -27,7 +27,7 @@ import { apiExtractPost, apiFetchMe, apiLogout } from './lib/api';
 import { PERSONAL_USE_NOTICE, hasAcceptedDisclaimer } from './lib/disclaimer';
 import { parseDirectMediaUrl } from './lib/directMedia';
 import { buildMetadataCsv, downloadPostsAsZip, downloadTextFile, triggerUrlDownload } from './lib/export';
-import { buildYtDlpBatchCommands } from './lib/ytDlp';
+import { buildYtDlpBatchCommands, buildYtDlpForCanonicalUrl } from './lib/ytDlp';
 import {
   cacheUserProfile,
   clearAllBrowserData,
@@ -666,9 +666,22 @@ export function App() {
                 </div>
 
                 {singleError && (
-                  <div className="banner banner-err" role="alert">
+                  <div className="banner banner-err stack-sm" role="alert">
                     <div>
                       <strong>Could not extract:</strong> {singleError}
+                      {singlePreviewNorm?.ok &&
+                        singlePreviewNorm.data &&
+                        singlePreviewNorm.data.platform !== 'youtube' &&
+                        (() => {
+                          const cmd = buildYtDlpForCanonicalUrl(singlePreviewNorm.data.canonicalUrl);
+                          if (!cmd) return null;
+                          return (
+                            <div className="stack-sm login-error">
+                              <span className="hint">Local fallback command (run inside your target folder):</span>
+                              <div className="token-box">{cmd}</div>
+                            </div>
+                          );
+                        })()}
                     </div>
                   </div>
                 )}
@@ -1180,7 +1193,7 @@ export function App() {
         <footer className="footer">
           <p>
             © 2026 Suprasūtā · Free for personal, non-commercial use only ·{' '}
-            <span className="mono">v20261226.7.1</span>
+            <span className="mono">v20261226.7.2</span>
           </p>
           <p className="footer-legal">{PERSONAL_USE_NOTICE}</p>
         </footer>

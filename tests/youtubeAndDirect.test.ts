@@ -7,7 +7,7 @@ import {
 } from '../api/_lib/urlSafety';
 import { parseYouTubeOEmbedJson } from '../api/_lib/youtube';
 import { parseDirectMediaUrl } from '../src/lib/directMedia';
-import { buildYtDlpBatchCommands, buildYtDlpCommands } from '../src/lib/ytDlp';
+import { buildYtDlpBatchCommands, buildYtDlpCommands, buildYtDlpForCanonicalUrl } from '../src/lib/ytDlp';
 
 describe('YouTube Metadata & Thumbnail Support', () => {
   it('normalizes watch, youtu.be, shorts, and embed URLs and strips tracking params', () => {
@@ -108,5 +108,13 @@ describe('YouTube yt-dlp Command Builder (Shell-Injection Proof)', () => {
     expect(buildYtDlpCommands('short')).toBeNull();
     const batch = buildYtDlpBatchCommands(['dQw4w9WgXcQ', 'dQw4w9WgXcQ', 'abc;evil'], 'simple');
     expect(batch).toBe('yt-dlp --sleep-interval 10 "https://www.youtube.com/watch?v=dQw4w9WgXcQ"');
+  });
+
+  it('builds safe yt-dlp fallback command for canonical Instagram/Facebook URLs and blocks injection', () => {
+    expect(buildYtDlpForCanonicalUrl('https://www.instagram.com/reel/DhVmIZayUKb/')).toBe(
+      'yt-dlp --sleep-interval 10 -o "%(title).50s.%(ext)s" "https://www.instagram.com/reel/DhVmIZayUKb/"',
+    );
+    expect(buildYtDlpForCanonicalUrl('https://www.instagram.com/reel/abc";rm -rf /')).toBeNull();
+    expect(buildYtDlpForCanonicalUrl('https://evil.com/reel/abc/')).toBeNull();
   });
 });

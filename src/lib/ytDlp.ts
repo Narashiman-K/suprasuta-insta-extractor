@@ -35,3 +35,13 @@ export function buildYtDlpBatchCommands(videoIds: string[], mode: 'video' | 'aud
   }
   return `yt-dlp --sleep-interval 10 -f "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/b" --merge-output-format mp4 -o "%(title)s.%(ext)s" ${validUrls.join(' ')}`;
 }
+
+// Safe yt-dlp command for strictly normalized canonical Instagram/Facebook/X/LinkedIn/etc. URLs
+const SAFE_CANONICAL_RE =
+  /^https:\/\/(?:www\.)?(?:instagram\.com|facebook\.com|fb\.watch|x\.com|twitter\.com|linkedin\.com|bsky\.app|reddit\.com|pinterest\.com|threads\.net)\/[A-Za-z0-9._@/?=&%-]{2,180}$/;
+
+export function buildYtDlpForCanonicalUrl(canonicalUrl: string): string | null {
+  if (!SAFE_CANONICAL_RE.test(canonicalUrl)) return null;
+  if (/["'`$;|&<>\\]/.test(canonicalUrl)) return null;
+  return `yt-dlp --sleep-interval 10 -o "%(title).50s.%(ext)s" "${canonicalUrl}"`;
+}

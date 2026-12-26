@@ -25,6 +25,8 @@ export function slugifyCaptionTitle(caption: string | undefined | null, maxLen =
   const cleanedFull = caption
     .replace(/[\u0000-\u001f\u007f]/g, (ch) => (ch === '\n' || ch === '\r' ? '\n' : ' '))
     .replace(/^[\d,.\s]+likes?,\s*[\d,.\s]+comments?\s*-\s*[^:]{1,80}:\s*/i, '')
+    // Strip "username on December 24, 2026: " Instagram og:description header
+    .replace(/^[a-zA-Z0-9._-]{1,40}\s+on\s+(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2},?\s+\d{4}:\s*/i, '')
     .replace(/<script[\s\S]*?<\/script>/gi, ' ')
     .replace(/<style[\s\S]*?<\/style>/gi, ' ')
     .replace(/<[^>]*>/g, ' ')

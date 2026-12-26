@@ -51,6 +51,10 @@ describe('Filename Sanitization & Zip-Slip Defense', () => {
     expect(slugifyCaptionTitle(ctaCaption, 48)).toBe('Guardrails_in_Agentic_AI');
     expect(clientSlugify(ctaCaption, 48)).toBe('Guardrails_in_Agentic_AI');
 
+    const dateCaption = 'margo_originals on December 24, 2026: "Mobility & Posture Stretch Routine"';
+    expect(slugifyCaptionTitle(dateCaption, 48)).toBe('Mobility_Posture_Stretch_Routine');
+    expect(clientSlugify(dateCaption, 48)).toBe('Mobility_Posture_Stretch_Routine');
+
     expect(
       buildMediaFilename({
         username: 'ai_notes',

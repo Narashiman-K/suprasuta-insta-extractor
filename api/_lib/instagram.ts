@@ -546,7 +546,24 @@ export async function extractInstagramPost(
     }
     if (pageRes.status === 200 && pageRes.html) {
       const parsed = parseOgMetadataHtml(pageRes.html, shortcode, kind, template);
-      if (parsed && parsed.media.length > 0) return parsed;
+      if (parsed && parsed.media.length > 0) {
+        const hasVideo = parsed.media.some((m) => m.kind === 'video');
+        // Never pretend a Reel's static poster thumbnail JPEG is the actual MP4 video!
+        if ((kind === 'reel' || kind === 'tv') && !hasVideo) {
+          return {
+            status: 'unsupported_on_cloud_ip',
+            canonicalUrl,
+            shortcode,
+            postKind: kind,
+            username: parsed.username,
+            caption: parsed.caption,
+            media: [],
+            message:
+              'Instagram withheld the MP4 video stream for this Reel from the cloud server (it only exposed the poster thumbnail JPEG). Use the Chrome/Edge/Brave Extension on the open Reel tab, or run the yt-dlp command below on your computer to download the real MP4.',
+          };
+        }
+        return parsed;
+      }
 
       if (pageRes.html.includes('login_page') || pageRes.html.includes('/accounts/login')) {
         return {
