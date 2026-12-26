@@ -39,15 +39,24 @@ export function saveVault(entries: VaultEntry[]): void {
 }
 
 export function addPostToVault(current: VaultEntry[], post: ExtractedPost, folderName?: string): VaultEntry[] {
+  const u = post.canonicalUrl;
   const platform =
     post.platform ??
-    (post.canonicalUrl.includes('facebook') || post.canonicalUrl.includes('fb.watch')
+    (u.includes('facebook') || u.includes('fb.watch')
       ? 'facebook'
-      : post.canonicalUrl.includes('x.com') || post.canonicalUrl.includes('twitter.com')
+      : u.includes('x.com') || u.includes('twitter.com')
         ? 'x'
-        : post.canonicalUrl.includes('linkedin.com') || post.canonicalUrl.includes('lnkd.in')
+        : u.includes('linkedin.com') || u.includes('lnkd.in')
           ? 'linkedin'
-          : 'instagram');
+          : u.includes('bsky.app')
+            ? 'bluesky'
+            : u.includes('reddit.com') || u.includes('redd.it')
+              ? 'reddit'
+              : u.includes('pinterest.com') || u.includes('pin.it')
+                ? 'pinterest'
+                : u.includes('threads.net') || u.includes('threads.com')
+                  ? 'threads'
+                  : 'instagram');
   const entry: VaultEntry = {
     shortcode: post.shortcode,
     platform,

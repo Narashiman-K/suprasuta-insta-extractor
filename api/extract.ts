@@ -5,6 +5,7 @@ import type { NamingTemplate } from './_lib/filename.js';
 import { extractInstagramPost } from './_lib/instagram.js';
 import { extractLinkedInPost } from './_lib/linkedin.js';
 import { signMediaToken } from './_lib/mediaToken.js';
+import { extractBlueskyPost, extractPinterestPost, extractRedditPost, extractThreadsPost } from './_lib/tier1Platforms.js';
 import { extractXPost } from './_lib/x.js';
 import { normalizeMediaUrl } from './_lib/urlSafety.js';
 import {
@@ -95,7 +96,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
         ? await extractXPost(normalized.data.canonicalUrl, { template })
         : platform === 'linkedin'
           ? await extractLinkedInPost(normalized.data.canonicalUrl, { template })
-          : await extractInstagramPost(normalized.data.canonicalUrl, { template });
+          : platform === 'bluesky'
+            ? await extractBlueskyPost(normalized.data.canonicalUrl, { template })
+            : platform === 'reddit'
+              ? await extractRedditPost(normalized.data.canonicalUrl, { template })
+              : platform === 'pinterest'
+                ? await extractPinterestPost(normalized.data.canonicalUrl, { template })
+                : platform === 'threads'
+                  ? await extractThreadsPost(normalized.data.canonicalUrl, { template })
+                  : await extractInstagramPost(normalized.data.canonicalUrl, { template });
   if (result.status !== 'ok') {
     const statusCode =
       result.status === 'invalid_url'

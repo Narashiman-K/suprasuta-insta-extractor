@@ -431,7 +431,9 @@ export function App() {
             <img src="/icons/AN_icon_128_dark.png" alt="Suprasūtā logo" className="brand-mark" />
             <div>
               <h1 className="brand-title">Suprasūtā Media Extractor</h1>
-              <p className="brand-tagline">Instagram, Facebook, X &amp; LinkedIn — AI notes &amp; learning videos.</p>
+              <p className="brand-tagline">
+                IG · FB · X · LinkedIn · Bluesky · Reddit · Pinterest · Threads
+              </p>
             </div>
           </div>
 
@@ -552,12 +554,12 @@ export function App() {
 
               <div className="stack">
                 <div className="field">
-                  <label htmlFor="single-url-input">Instagram, Facebook, X or LinkedIn URL</label>
+                  <label htmlFor="single-url-input">Paste a link (IG, FB, X, LinkedIn, Bluesky, Reddit, Pinterest, Threads)</label>
                   <input
                     id="single-url-input"
                     className="input mono"
                     type="url"
-                    placeholder="https://www.instagram.com/p/... | facebook.com/reel/... | x.com/.../status/... | linkedin.com/posts/..."
+                    placeholder="https://bsky.app/... | reddit.com/... | pinterest.com/pin/... | threads.net/..."
                     value={singleUrl}
                     onChange={(e) => setSingleUrl(e.target.value)}
                     onKeyDown={(e) => {
@@ -662,7 +664,7 @@ export function App() {
               <div className="card-header">
                 <div>
                   <span className="card-kicker">Bulk Paste &amp; Cleanup</span>
-                  <h2>Paste multiple IG, FB, X &amp; LinkedIn links</h2>
+                  <h2>Paste multiple links (all 8 platforms)</h2>
                 </div>
                 <span className="chip chip-warn">Auto-strips tracking params</span>
               </div>
@@ -675,7 +677,7 @@ export function App() {
                   <textarea
                     id="multi-url-input"
                     className="textarea"
-                    placeholder={`https://www.instagram.com/p/...\nhttps://www.facebook.com/reel/...\nhttps://x.com/user/status/...\nhttps://www.linkedin.com/posts/...\n(Duplicates & tracking tags are cleaned automatically)`}
+                    placeholder={`instagram.com/p/... | facebook.com/reel/... | x.com/user/status/...\nlinkedin.com/posts/... | bsky.app/profile/.../post/...\nreddit.com/r/.../comments/... | pinterest.com/pin/... | threads.net/@.../post/...`}
                     value={multiText}
                     onChange={(e) => setMultiText(e.target.value)}
                   />
@@ -1034,7 +1036,7 @@ export function App() {
 
         <footer className="footer">
           <p>
-            Suprasūtā Media Extractor <span className="mono">v20261226.3.0</span> · Personal AI-notes &amp; learning
+            Suprasūtā Media Extractor <span className="mono">v20261226.4.0</span> · Personal AI-notes &amp; learning
             archival utility · Strict SSRF, CSP, CSRF &amp; Zip-Slip defenses enabled · Use responsibly and respect
             creator rights.
           </p>

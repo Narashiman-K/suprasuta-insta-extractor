@@ -392,7 +392,7 @@ export function VaultSecurityView({
               <h2>Chrome / Edge / Brave Pairing</h2>
             </div>
           </div>
-          <span className="chip chip-violet">IG · FB · X · LI · MV3</span>
+          <span className="chip chip-violet">8 Platforms · MV3</span>
         </div>
 
         <div className="stack-sm">

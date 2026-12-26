@@ -23,6 +23,18 @@ const ALLOWED_HOSTS = new Set([
   'mobile.twitter.com',
   'linkedin.com',
   'www.linkedin.com',
+  'bsky.app',
+  'www.bsky.app',
+  'reddit.com',
+  'www.reddit.com',
+  'old.reddit.com',
+  'pinterest.com',
+  'www.pinterest.com',
+  'in.pinterest.com',
+  'threads.net',
+  'www.threads.net',
+  'threads.com',
+  'www.threads.com',
 ]);
 const IG_PATH_RE = /^\/(?:[A-Za-z0-9._-]{1,32}\/)?(p|reel|reels|tv)\/([A-Za-z0-9_-]{5,32})(?:\/|$)/i;
 const FB_REEL_RE = /^\/reel\/([A-Za-z0-9_-]{5,40})(?:\/|$)/i;
@@ -30,6 +42,10 @@ const FB_VID_RE = /^\/(?:[A-Za-z0-9._-]{1,64}\/)?videos\/(?:[A-Za-z0-9._-]{1,64}
 const X_STATUS_RE = /^\/(?:i\/web|[A-Za-z0-9_]{1,15})\/status\/(\d{5,25})(?:\/|$)/i;
 const LI_POST_RE = /^\/posts\/([A-Za-z0-9._%-]{6,120})(?:\/|$)/i;
 const LI_FEED_RE = /^\/feed\/update\/(urn:li:(?:activity|share|ugcPost):(\d{5,30}))(?:\/|$)/i;
+const BSKY_RE = /^\/profile\/([A-Za-z0-9.:_-]{3,80})\/post\/([A-Za-z0-9]{8,24})(?:\/|$)/i;
+const REDDIT_RE = /^\/r\/([A-Za-z0-9_]{2,32})\/comments\/([A-Za-z0-9]{5,12})(?:\/|$)/i;
+const PIN_RE = /^\/pin\/(?:[^/]*--)?(\d{6,25})(?:\/|$)/i;
+const THREADS_RE = /^\/(?:@([A-Za-z0-9._]{1,32})\/)?(?:t|post)\/([A-Za-z0-9_-]{5,32})(?:\/|$)/i;
 const ALLOWED_EXT = new Set(['jpg', 'jpeg', 'png', 'webp', 'mp4']);
 
 let currentMedia = [];
@@ -60,7 +76,15 @@ function isAllowedCdn(rawUrl) {
       h === 'pbs.twimg.com' ||
       h === 'video.twimg.com' ||
       h === 'media.licdn.com' ||
-      h === 'dms.licdn.com'
+      h === 'dms.licdn.com' ||
+      h === 'cdn.bsky.app' ||
+      h === 'video.bsky.app' ||
+      h === 'i.redd.it' ||
+      h === 'preview.redd.it' ||
+      h === 'v.redd.it' ||
+      h === 'i.pinimg.com' ||
+      h === 'v1.pinimg.com' ||
+      h === 'v.pinimg.com'
     );
   } catch {
     return false;
@@ -161,6 +185,22 @@ function normalizeIgUrl(rawUrl) {
         };
       }
     }
+    if (h.includes('bsky.app')) {
+      const bm = BSKY_RE.exec(u.pathname);
+      if (bm) return { platform: 'BS', canonicalUrl: `https://bsky.app/profile/${bm[1]}/post/${bm[2]}`, kind: 'post', shortcode: bm[2] };
+    }
+    if (h.includes('reddit.com')) {
+      const rm = REDDIT_RE.exec(u.pathname);
+      if (rm) return { platform: 'RD', canonicalUrl: `https://www.reddit.com/r/${rm[1]}/comments/${rm[2]}/`, kind: 'post', shortcode: rm[2] };
+    }
+    if (h.includes('pinterest.com')) {
+      const pm = PIN_RE.exec(u.pathname);
+      if (pm) return { platform: 'PI', canonicalUrl: `https://www.pinterest.com/pin/${pm[1]}/`, kind: 'pin', shortcode: pm[1] };
+    }
+    if (h.includes('threads.net') || h.includes('threads.com')) {
+      const tm = THREADS_RE.exec(u.pathname);
+      if (tm) return { platform: 'TH', canonicalUrl: `https://www.threads.net/${tm[1] ? `@${tm[1]}/` : ''}post/${tm[2]}`, kind: 'post', shortcode: tm[2] };
+    }
     return null;
   } catch {
     return null;
@@ -191,7 +231,15 @@ function pageGrabMedia() {
         h === 'pbs.twimg.com' ||
         h === 'video.twimg.com' ||
         h === 'media.licdn.com' ||
-        h === 'dms.licdn.com'
+        h === 'dms.licdn.com' ||
+        h === 'cdn.bsky.app' ||
+        h === 'video.bsky.app' ||
+        h === 'i.redd.it' ||
+        h === 'preview.redd.it' ||
+        h === 'v.redd.it' ||
+        h === 'i.pinimg.com' ||
+        h === 'v1.pinimg.com' ||
+        h === 'v.pinimg.com'
       );
     } catch {
       return false;
@@ -280,6 +328,10 @@ function pageCollectLinks() {
   const xRe = /^\/(?:i\/web|[A-Za-z0-9_]{1,15})\/status\/(\d{5,25})(?:\/|$)/i;
   const liFeedRe = /^\/feed\/update\/(urn:li:(?:activity|share|ugcPost):(\d{5,30}))(?:\/|$)/i;
   const liPostRe = /^\/posts\/([A-Za-z0-9._%-]{6,120})(?:\/|$)/i;
+  const bskyRe = /^\/profile\/([A-Za-z0-9.:_-]{3,80})\/post\/([A-Za-z0-9]{8,24})(?:\/|$)/i;
+  const redditRe = /^\/r\/([A-Za-z0-9_]{2,32})\/comments\/([A-Za-z0-9]{5,12})(?:\/|$)/i;
+  const pinRe = /^\/pin\/(?:[^/]*--)?(\d{6,25})(?:\/|$)/i;
+  const threadsRe = /^\/(?:@([A-Za-z0-9._]{1,32})\/)?(?:t|post)\/([A-Za-z0-9_-]{5,32})(?:\/|$)/i;
 
   document.querySelectorAll('a[href]').forEach((a) => {
     try {
@@ -332,6 +384,30 @@ function pageCollectLinks() {
         if (pm && !seen.has(`li:${pm[1]}`)) {
           seen.add(`li:${pm[1]}`);
           found.push(`https://www.linkedin.com/posts/${pm[1]}`);
+        }
+      } else if (h.endsWith('bsky.app')) {
+        const bm = bskyRe.exec(u.pathname);
+        if (bm && !seen.has(`bs:${bm[2]}`)) {
+          seen.add(`bs:${bm[2]}`);
+          found.push(`https://bsky.app/profile/${bm[1]}/post/${bm[2]}`);
+        }
+      } else if (h.endsWith('reddit.com')) {
+        const rm = redditRe.exec(u.pathname);
+        if (rm && !seen.has(`rd:${rm[2]}`)) {
+          seen.add(`rd:${rm[2]}`);
+          found.push(`https://www.reddit.com/r/${rm[1]}/comments/${rm[2]}/`);
+        }
+      } else if (h.endsWith('pinterest.com')) {
+        const pm = pinRe.exec(u.pathname);
+        if (pm && !seen.has(`pi:${pm[1]}`)) {
+          seen.add(`pi:${pm[1]}`);
+          found.push(`https://www.pinterest.com/pin/${pm[1]}/`);
+        }
+      } else if (h.endsWith('threads.net') || h.endsWith('threads.com')) {
+        const tm = threadsRe.exec(u.pathname);
+        if (tm && !seen.has(`th:${tm[2]}`)) {
+          seen.add(`th:${tm[2]}`);
+          found.push(`https://www.threads.net/${tm[1] ? `@${tm[1]}/` : ''}post/${tm[2]}`);
         }
       }
     } catch {
@@ -515,10 +591,10 @@ async function init() {
     const norm = normalizeIgUrl(tab.url);
     if (norm) {
       statusEl.textContent = `Detected [${norm.platform}] /${norm.kind}/${norm.shortcode}`;
-    } else if (/instagram\.com|facebook\.com|x\.com|twitter\.com|linkedin\.com/i.test(tab.url)) {
+    } else if (/instagram\.com|facebook\.com|x\.com|twitter\.com|linkedin\.com|bsky\.app|reddit\.com|pinterest\.com|threads\.net|threads\.com/i.test(tab.url)) {
       statusEl.textContent = 'Ready — click Collect Page Links or open a post/video.';
     } else {
-      statusEl.textContent = 'Navigate to IG, FB, X, or LinkedIn to grab media.';
+      statusEl.textContent = 'Navigate to a supported platform to grab media.';
     }
   } else {
     statusEl.textContent = 'No active tab detected.';
