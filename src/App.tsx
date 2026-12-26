@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Archive,
   CheckCircle2,
+  Crown,
   Download,
   Layers,
   Link2,
@@ -15,6 +16,7 @@ import {
   Sun,
   Trash2,
 } from 'lucide-react';
+import { AdminPanel } from './components/AdminPanel';
 import { LoginView } from './components/LoginView';
 import { PostPreviewCard } from './components/PostPreviewCard';
 import { VaultSecurityView } from './components/VaultSecurityView';
@@ -23,6 +25,7 @@ import { buildMetadataCsv, downloadPostsAsZip, downloadTextFile, triggerUrlDownl
 import type {
   ActionMode,
   ActiveTab,
+  AuthCapabilities,
   AuthUser,
   BatchOptions,
   ExtractedPost,
@@ -51,6 +54,7 @@ export function App() {
   const [theme, setTheme] = useState<'dark' | 'light'>(() => loadTheme());
   const [authLoading, setAuthLoading] = useState(true);
   const [authConfigured, setAuthConfigured] = useState(true);
+  const [authCapabilities, setAuthCapabilities] = useState<AuthCapabilities | undefined>(undefined);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [activeTab, setActiveTab] = useState<ActiveTab>('single');
 
@@ -89,6 +93,7 @@ export function App() {
       .then((state) => {
         if (!mounted) return;
         setAuthConfigured(state.configured);
+        setAuthCapabilities(state.capabilities);
         setUser(state.authenticated && state.user ? state.user : null);
       })
       .finally(() => {
@@ -114,6 +119,7 @@ export function App() {
     await apiLogout();
     setUser(null);
     setSingleResult(null);
+    setActiveTab('single');
   }
 
   async function handleSingleExtract() {
@@ -298,7 +304,7 @@ export function App() {
             {theme === 'dark' ? 'Light' : 'Dark'}
           </button>
         </div>
-        <LoginView configured={authConfigured} onSuccess={setUser} />
+        <LoginView configured={authConfigured} capabilities={authCapabilities} onSuccess={setUser} />
       </main>
     );
   }
@@ -320,7 +326,17 @@ export function App() {
           <div className="header-actions">
             <span className="user-pill">
               <span className="status-dot" aria-hidden="true" /> {user.name}
+              {user.role === 'admin' && <span className="chip chip-violet">Admin</span>}
             </span>
+            {user.role === 'admin' && (
+              <button
+                type="button"
+                className={`btn btn-sm ${activeTab === 'admin' ? 'btn-rose' : ''}`}
+                onClick={() => setActiveTab('admin')}
+              >
+                <Crown size={15} /> Admin
+              </button>
+            )}
             <button
               type="button"
               className="btn btn-sm"
@@ -812,6 +828,9 @@ export function App() {
             onClear={() => setVault(clearVault())}
           />
         )}
+
+        {/* TAB 5: ADMIN CONSOLE (Admins only) */}
+        {activeTab === 'admin' && user.role === 'admin' && <AdminPanel />}
 
         <footer className="footer">
           <p>

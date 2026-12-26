@@ -1,10 +1,11 @@
 // Safe API client — same-origin requests with credentials, strict typed errors
 
-import type { AuthUser, ExtractedPost, NamingTemplate } from './types';
+import type { AdminSnapshot, AuthCapabilities, AuthUser, ExtractedPost, NamingTemplate } from './types';
 
 export interface AuthState {
   authenticated: boolean;
   configured: boolean;
+  capabilities?: AuthCapabilities;
   user?: AuthUser;
   expiresAt?: number;
 }
@@ -15,12 +16,29 @@ export async function apiFetchMe(): Promise<AuthState> {
   return (await res.json()) as AuthState;
 }
 
-export async function apiLogin(email: string, password: string): Promise<{ ok: boolean; user?: AuthUser; error?: string }> {
+export async function apiLogin(
+  email: string,
+  password: string,
+): Promise<{ ok: boolean; user?: AuthUser; error?: string }> {
   const res = await fetch('/api/auth/login', {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify({ mode: 'password', email, password }),
+  });
+  const data = (await res.json().catch(() => ({}))) as { ok?: boolean; user?: AuthUser; error?: string };
+  if (!res.ok || !data.ok) {
+    return { ok: false, error: data.error ?? 'Sign-in failed.' };
+  }
+  return { ok: true, user: data.user };
+}
+
+export async function apiEmailLogin(email: string): Promise<{ ok: boolean; user?: AuthUser; error?: string }> {
+  const res = await fetch('/api/auth/login', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ mode: 'email', email }),
   });
   const data = (await res.json().catch(() => ({}))) as { ok?: boolean; user?: AuthUser; error?: string };
   if (!res.ok || !data.ok) {
@@ -58,6 +76,32 @@ export async function apiExtractPost(
   const data = (await res.json().catch(() => ({}))) as ExtractedPost & { ok?: boolean; error?: string; status?: string };
   if (!res.ok || !data.ok) {
     return { ok: false, error: data.error ?? `Extraction failed (HTTP ${res.status}).`, status: data.status };
+  }
+  return { ok: true, data };
+}
+
+export async function apiAdminFetchUsers(): Promise<{ ok: true; data: AdminSnapshot } | { ok: false; error: string }> {
+  const res = await fetch('/api/admin/users', { method: 'GET', credentials: 'include' });
+  const data = (await res.json().catch(() => ({}))) as AdminSnapshot & { error?: string };
+  if (!res.ok || !data.ok) {
+    return { ok: false, error: data.error ?? 'Could not load admin dashboard.' };
+  }
+  return { ok: true, data };
+}
+
+export async function apiAdminUpdateEmail(
+  action: 'add' | 'remove',
+  email: string,
+): Promise<{ ok: true; data: AdminSnapshot } | { ok: false; error: string }> {
+  const res = await fetch('/api/admin/users', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action, email }),
+  });
+  const data = (await res.json().catch(() => ({}))) as AdminSnapshot & { error?: string };
+  if (!res.ok || !data.ok) {
+    return { ok: false, error: data.error ?? 'Update failed.' };
   }
   return { ok: true, data };
 }

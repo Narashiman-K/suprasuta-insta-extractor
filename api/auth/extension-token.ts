@@ -41,6 +41,8 @@ export default function handler(req: VercelRequest, res: VercelResponse): void {
   const extPayload: SessionPayload = {
     sub: session.sub,
     name: session.name,
+    role: session.role,
+    provider: session.provider,
     scope: 'ext',
     iat: now,
     exp: now + EXTENSION_TOKEN_TTL_SECONDS,

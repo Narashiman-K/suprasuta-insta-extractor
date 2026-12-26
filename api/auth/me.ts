@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { authenticateRequest, getSessionSecret, parseConfiguredUsers } from '../_lib/auth.js';
+import { authenticateRequest, getAuthCapabilities } from '../_lib/auth.js';
 import { applyCors, applySecurityHeaders } from '../_lib/security.js';
 
 export default function handler(req: VercelRequest, res: VercelResponse): void {
@@ -15,19 +15,26 @@ export default function handler(req: VercelRequest, res: VercelResponse): void {
     return;
   }
 
-  const configured = Boolean(getSessionSecret()) && parseConfiguredUsers().length > 0;
+  const capabilities = getAuthCapabilities();
   const session = authenticateRequest(req);
   if (!session) {
-    res.status(200).json({ authenticated: false, configured });
+    res.status(200).json({
+      authenticated: false,
+      configured: capabilities.configured,
+      capabilities,
+    });
     return;
   }
 
   res.status(200).json({
     authenticated: true,
-    configured,
+    configured: capabilities.configured,
+    capabilities,
     user: {
       email: session.sub,
       name: session.name,
+      role: session.role,
+      provider: session.provider,
       scope: session.scope,
     },
     expiresAt: session.exp * 1000,
