@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Archive, Download, ExternalLink, FileJson, Film, Image as ImageIcon } from 'lucide-react';
-import { downloadPostsAsZip, downloadTextFile, triggerUrlDownload } from '../lib/export';
+import { buildSmartZipName, downloadPostsAsZip, downloadTextFile, slugifyCaptionTitle, triggerUrlDownload } from '../lib/export';
 import type { ExtractedPost } from '../lib/types';
 
 interface PostPreviewCardProps {
@@ -17,7 +17,7 @@ export function PostPreviewCard({ post, hueClass = 'hue-teal' }: PostPreviewCard
     setStatusMsg('');
     try {
       const res = await downloadPostsAsZip([post], {
-        zipName: `${post.username}_${post.shortcode}.zip`,
+        zipName: buildSmartZipName([post]),
         includeJson: true,
         includeCsv: false,
       });
@@ -45,7 +45,9 @@ export function PostPreviewCard({ post, hueClass = 'hue-teal' }: PostPreviewCard
       mediaCount: post.mediaCount,
       files: post.media.map((m) => ({ index: m.index, kind: m.kind, filename: m.filename })),
     };
-    downloadTextFile(JSON.stringify(clean, null, 2), `${post.username}_${post.shortcode}_metadata.json`, 'application/json');
+    const titleSlug = slugifyCaptionTitle(post.caption, 44);
+    const metaName = titleSlug ? `${titleSlug}_${post.shortcode}_metadata.json` : `${post.username}_${post.shortcode}_metadata.json`;
+    downloadTextFile(JSON.stringify(clean, null, 2), metaName, 'application/json');
   }
 
   return (

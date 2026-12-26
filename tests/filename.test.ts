@@ -5,8 +5,9 @@ import {
   sanitizeCsvCell,
   sanitizeSegment,
   sanitizeZipEntryName,
+  slugifyCaptionTitle,
 } from '../api/_lib/filename';
-import { safeDownloadFileName, safeFileName } from '../src/lib/export';
+import { safeDownloadFileName, safeFileName, slugifyCaptionTitle as clientSlugify } from '../src/lib/export';
 
 describe('Filename Sanitization & Zip-Slip Defense', () => {
   it('strips path traversal, separators, and null bytes', () => {
@@ -39,6 +40,38 @@ describe('Filename Sanitization & Zip-Slip Defense', () => {
     expect(safeDownloadFileName('payload.exe', 'zip')).toBe('payload.zip');
     expect(safeDownloadFileName('payload.html', 'zip')).toBe('payload.zip');
     expect(safeFileName('photo.jpg')).toBe('photo.jpg');
+  });
+
+  it('generates readable content-based filenames from captions', () => {
+    const caption = '1,234 likes, 56 comments - ai_notes on December 26, 2026: "Top 5 Free AI Agents to Build Apps in 2026 🚀 #ai #coding https://example.com"';
+    expect(slugifyCaptionTitle(caption, 48)).toBe('Top-5-Free-AI-Agents-to-Build-Apps-in-2026');
+    expect(clientSlugify(caption, 48)).toBe('Top-5-Free-AI-Agents-to-Build-Apps-in-2026');
+    expect(
+      buildMediaFilename({
+        username: 'ai_notes',
+        shortcode: 'DhNz0RCjU_K',
+        caption,
+        index: 1,
+        total: 5,
+        ext: 'jpg',
+        template: 'smart_title',
+      }),
+    ).toBe('Top-5-Free-AI-Agents-to-Build-Apps-in-2026_01.jpg');
+
+    expect(
+      buildMediaFilename({
+        username: 'ai_notes',
+        shortcode: 'DhNz0RCjU_K',
+        caption: '🚀🔥 #ai #reels', // no readable words -> falls back safely
+        index: 1,
+        total: 1,
+        ext: 'mp4',
+        template: 'smart_title',
+      }),
+    ).toBe('ai_notes_DhNz0RCjU_K_01.mp4');
+
+    expect(slugifyCaptionTitle('<script>alert(1)</script> Prompt Engineering Guide')).toBe('Prompt-Engineering-Guide');
+    expect(slugifyCaptionTitle('CON')).toBe('');
   });
 
   it('builds consistent naming templates', () => {

@@ -32,6 +32,62 @@ export function safeDownloadFileName(raw: string, fallbackExt = 'zip'): string {
   return sanitizeWithAllowlist(raw, ALLOWED_DOWNLOAD_EXT, fallbackExt);
 }
 
+/**
+ * Converts a caption into a readable, filesystem-safe filename slug.
+ */
+export function slugifyCaptionTitle(caption: string | undefined | null, maxLen = 48): string {
+  if (!caption || typeof caption !== 'string') return '';
+  let text = caption
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .replace(/^[\d,.\s]+likes?,\s*[\d,.\s]+comments?\s*-\s*[^:]{1,80}:\s*/i, '')
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/https?:\/\/\S+/gi, ' ')
+    .replace(/[#@][a-zA-Z0-9._-]+/g, ' ')
+    .replace(/^["'\u201c\u201d\u2018\u2019]+|["'\u201c\u201d\u2018\u2019]+$/g, '');
+
+  const lines = text
+    .split(/[\r\n|]+/)
+    .map((l) => l.trim())
+    .filter((l) => /[a-zA-Z0-9]{2,}/.test(l));
+  text = lines[0] ?? text;
+
+  const words = text
+    .replace(/[^a-zA-Z0-9]+/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter((w) => w.length > 0 && /[a-zA-Z0-9]/.test(w));
+
+  let slug = '';
+  for (const word of words) {
+    const candidate = slug ? `${slug}-${word}` : word;
+    if (candidate.length > maxLen) {
+      if (!slug) slug = word.slice(0, maxLen);
+      break;
+    }
+    slug = candidate;
+  }
+  slug = slug.replace(/^[-_]+|[-_]+$/g, '');
+  if (!slug || slug.length < 3 || WIN_RESERVED.test(slug)) return '';
+  return slug;
+}
+
+export function buildSmartZipName(posts: ExtractedPost[]): string {
+  const datePart = new Date().toISOString().slice(0, 10);
+  if (posts.length === 1 && posts[0]) {
+    const p = posts[0];
+    const title = slugifyCaptionTitle(p.caption, 44);
+    const stem = title ? `${title}_${p.shortcode}` : `${p.username}_${p.shortcode}`;
+    return safeDownloadFileName(`${stem}.zip`, 'zip');
+  }
+  const firstTitle = slugifyCaptionTitle(posts[0]?.caption, 30);
+  const stem = firstTitle
+    ? `suprasuta_${posts.length}-posts_${firstTitle}_${datePart}`
+    : `suprasuta_${posts.length}-posts_${datePart}`;
+  return safeDownloadFileName(`${stem}.zip`, 'zip');
+}
+
 export function sanitizeCsvCell(value: unknown): string {
   let str = value === null || value === undefined ? '' : String(value);
   str = str.replace(/\u0000/g, '');
@@ -140,7 +196,7 @@ export async function downloadPostsAsZip(
   }
 
   const blob = await zip.generateAsync({ type: 'blob', mimeType: 'application/zip', compression: 'STORE' });
-  const rawZipName = options.zipName ?? `suprasuta_media_${new Date().toISOString().slice(0, 10)}.zip`;
+  const rawZipName = options.zipName ?? buildSmartZipName(posts);
   const finalName = safeDownloadFileName(rawZipName, 'zip').replace(/\.[a-z0-9]+$/i, '') + '.zip';
   triggerBlobDownload(blob, finalName, 'zip');
 

@@ -13,7 +13,14 @@ import {
   isCsrfSafe,
 } from './_lib/security.js';
 
-const VALID_TEMPLATES = new Set<NamingTemplate>(['user_code_index', 'code_index', 'date_user_code_index']);
+const VALID_TEMPLATES = new Set<NamingTemplate>([
+  'smart_title',
+  'smart_user_title',
+  'smart_date_title',
+  'user_code_index',
+  'code_index',
+  'date_user_code_index',
+]);
 
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
   applySecurityHeaders(res);
@@ -61,10 +68,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
   }
 
   const url = typeof body.data.url === 'string' ? body.data.url : '';
-  const rawTemplate = typeof body.data.namingTemplate === 'string' ? body.data.namingTemplate : 'user_code_index';
+  const rawTemplate = typeof body.data.namingTemplate === 'string' ? body.data.namingTemplate : 'smart_title';
   const template: NamingTemplate = VALID_TEMPLATES.has(rawTemplate as NamingTemplate)
     ? (rawTemplate as NamingTemplate)
-    : 'user_code_index';
+    : 'smart_title';
 
   const result = await extractInstagramPost(url, { template });
   if (result.status !== 'ok') {

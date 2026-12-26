@@ -21,7 +21,7 @@ import { LoginView } from './components/LoginView';
 import { PostPreviewCard } from './components/PostPreviewCard';
 import { VaultSecurityView } from './components/VaultSecurityView';
 import { apiExtractPost, apiFetchMe, apiLogout } from './lib/api';
-import { buildMetadataCsv, downloadPostsAsZip, downloadTextFile, triggerUrlDownload } from './lib/export';
+import { buildMetadataCsv, buildSmartZipName, downloadPostsAsZip, downloadTextFile, triggerUrlDownload } from './lib/export';
 import type {
   ActionMode,
   ActiveTab,
@@ -38,7 +38,7 @@ import { addPostToVault, clearVault, loadTheme, loadVault, removeFromVault, save
 
 const DEFAULT_BATCH_OPTIONS: BatchOptions = {
   actionMode: 'preview',
-  namingTemplate: 'user_code_index',
+  namingTemplate: 'smart_title',
   skipDuplicates: true,
   includeMetadataJson: true,
   includeMetadataCsv: true,
@@ -64,7 +64,7 @@ export function App() {
   // Single link state
   const [singleUrl, setSingleUrl] = useState('');
   const [singleMode, setSingleMode] = useState<ActionMode>('preview');
-  const [singleTemplate, setSingleTemplate] = useState<NamingTemplate>('user_code_index');
+  const [singleTemplate, setSingleTemplate] = useState<NamingTemplate>('smart_title');
   const [singleBusy, setSingleBusy] = useState(false);
   const [singleError, setSingleError] = useState('');
   const [singleResult, setSingleResult] = useState<ExtractedPost | null>(null);
@@ -146,7 +146,7 @@ export function App() {
           triggerUrlDownload(res.data.media[0].downloadUrl, res.data.media[0].filename);
         } else {
           await downloadPostsAsZip([res.data], {
-            zipName: `${res.data.username}_${res.data.shortcode}.zip`,
+            zipName: buildSmartZipName([res.data]),
             includeJson: true,
             includeCsv: false,
           });
@@ -471,6 +471,9 @@ export function App() {
                       value={singleTemplate}
                       onChange={(e) => setSingleTemplate(e.target.value as NamingTemplate)}
                     >
+                      <option value="smart_title">Content-Title_01.ext (Smart — recommended)</option>
+                      <option value="smart_user_title">username_Content-Title_01.ext</option>
+                      <option value="smart_date_title">YYYY-MM-DD_Content-Title_01.ext</option>
                       <option value="user_code_index">username_shortcode_01.ext</option>
                       <option value="code_index">shortcode_01.ext</option>
                       <option value="date_user_code_index">YYYY-MM-DD_username_shortcode_01.ext</option>
@@ -678,6 +681,9 @@ export function App() {
                         setBatchOptions((o) => ({ ...o, namingTemplate: e.target.value as NamingTemplate }))
                       }
                     >
+                      <option value="smart_title">Content-Title_01.ext (Smart — recommended)</option>
+                      <option value="smart_user_title">username_Content-Title_01.ext</option>
+                      <option value="smart_date_title">YYYY-MM-DD_Content-Title_01.ext</option>
                       <option value="user_code_index">username_shortcode_01.ext</option>
                       <option value="code_index">shortcode_01.ext</option>
                       <option value="date_user_code_index">YYYY-MM-DD_username_shortcode_01.ext</option>

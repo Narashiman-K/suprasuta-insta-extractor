@@ -275,6 +275,7 @@ export function parseEmbedHtml(
       filename: buildMediaFilename({
         username: finalUser,
         shortcode,
+        caption,
         index: idx + 1,
         total: deduped.length,
         ext,
@@ -349,6 +350,7 @@ export function parseOgMetadataHtml(
       filename: buildMediaFilename({
         username,
         shortcode,
+        caption,
         index: idx + 1,
         total: deduped.length,
         ext,

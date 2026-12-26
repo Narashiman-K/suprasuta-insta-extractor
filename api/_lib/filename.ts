@@ -3,7 +3,67 @@
 const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
 const ALLOWED_EXTENSIONS = new Set(['jpg', 'jpeg', 'png', 'webp', 'mp4']);
 
-export type NamingTemplate = 'user_code_index' | 'code_index' | 'date_user_code_index';
+export type NamingTemplate =
+  | 'smart_title'
+  | 'smart_user_title'
+  | 'smart_date_title'
+  | 'user_code_index'
+  | 'code_index'
+  | 'date_user_code_index';
+
+/**
+ * Extracts a clean, human-readable filename stem from an Instagram caption.
+ * Strips OG boilerplate ("1,234 likes, 5 comments - user on ...:"), URLs, hashtags,
+ * @mentions, HTML tags, emojis, and unsafe characters, truncating at a word boundary.
+ */
+export function slugifyCaptionTitle(caption: string | undefined | null, maxLen = 48): string {
+  if (!caption || typeof caption !== 'string') return '';
+
+  let text = caption
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    // Strip common Instagram og:description header boilerplate
+    .replace(/^[\d,.\s]+likes?,\s*[\d,.\s]+comments?\s*-\s*[^:]{1,80}:\s*/i, '')
+    // Strip script/style blocks and remaining HTML tags (e.g. <script>alert(1)</script>)
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<[^>]*>/g, ' ')
+    // Strip URLs
+    .replace(/https?:\/\/\S+/gi, ' ')
+    // Strip hashtags and @mentions
+    .replace(/[#@][a-zA-Z0-9._-]+/g, ' ')
+    // Strip surrounding quotes
+    .replace(/^["'\u201c\u201d\u2018\u2019]+|["'\u201c\u201d\u2018\u2019]+$/g, '');
+
+  // Keep only the first meaningful line / clause
+  const lines = text
+    .split(/[\r\n|]+/)
+    .map((l) => l.trim())
+    .filter((l) => /[a-zA-Z0-9]{2,}/.test(l));
+  text = lines[0] ?? text;
+
+  // Replace non-alphanumeric chars (including emojis & punctuation) with spaces
+  const words = text
+    .replace(/[^a-zA-Z0-9]+/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter((w) => w.length > 0 && /[a-zA-Z0-9]/.test(w));
+
+  if (words.length === 0) return '';
+
+  let slug = '';
+  for (const word of words) {
+    const candidate = slug ? `${slug}-${word}` : word;
+    if (candidate.length > maxLen) {
+      if (!slug) slug = word.slice(0, maxLen);
+      break;
+    }
+    slug = candidate;
+  }
+
+  slug = slug.replace(/^[-_]+|[-_]+$/g, '');
+  if (!slug || slug.length < 3 || WINDOWS_RESERVED.test(slug)) return '';
+  return slug;
+}
 
 export function sanitizeSegment(input: string | undefined | null, fallback: string, maxLen = 40): string {
   if (!input || typeof input !== 'string') return fallback;
@@ -47,6 +107,7 @@ export function safeExtension(extOrMime: string | undefined | null): string {
 export function buildMediaFilename(params: {
   username?: string;
   shortcode: string;
+  caption?: string;
   index: number;
   total: number;
   ext: string;
@@ -59,9 +120,19 @@ export function buildMediaFilename(params: {
   const padWidth = Math.max(2, String(Math.max(1, params.total)).length);
   const idx = String(Math.max(1, Math.floor(params.index))).padStart(padWidth, '0');
   const datePart = sanitizeSegment((params.dateIso ?? new Date().toISOString()).slice(0, 10), 'date', 10);
+  const titleSlug = slugifyCaptionTitle(params.caption, 48);
 
   let stem: string;
   switch (params.template) {
+    case 'smart_title':
+      stem = titleSlug ? `${titleSlug}_${idx}` : `${user}_${code}_${idx}`;
+      break;
+    case 'smart_user_title':
+      stem = titleSlug ? `${user}_${titleSlug}_${idx}` : `${user}_${code}_${idx}`;
+      break;
+    case 'smart_date_title':
+      stem = titleSlug ? `${datePart}_${titleSlug}_${idx}` : `${datePart}_${user}_${code}_${idx}`;
+      break;
     case 'code_index':
       stem = `${code}_${idx}`;
       break;

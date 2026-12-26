@@ -1,4 +1,10 @@
-export type NamingTemplate = 'user_code_index' | 'code_index' | 'date_user_code_index';
+export type NamingTemplate =
+  | 'smart_title'
+  | 'smart_user_title'
+  | 'smart_date_title'
+  | 'user_code_index'
+  | 'code_index'
+  | 'date_user_code_index';
 export type ActionMode = 'preview' | 'immediate';
 export type InstagramPostKind = 'p' | 'reel' | 'tv';
 export type ActiveTab = 'single' | 'multi' | 'batch' | 'vault' | 'admin';

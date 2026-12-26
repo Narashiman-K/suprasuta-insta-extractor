@@ -155,9 +155,21 @@ function pageGrabMedia() {
     add('image', bestUrl);
   });
 
+  // Grab a readable content title from the active post caption or image alt text
+  let rawTitle = '';
+  const headingEl = root.querySelector('h1');
+  if (headingEl && headingEl.textContent) {
+    rawTitle = headingEl.textContent;
+  } else {
+    const firstImg = root.querySelector('img[alt]');
+    const alt = firstImg ? firstImg.getAttribute('alt') || '' : '';
+    if (alt && !alt.toLowerCase().includes('profile picture')) rawTitle = alt;
+  }
+
   return {
     items: results.slice(0, 30),
     pageUrl: window.location.href,
+    rawTitle: String(rawTitle || '').slice(0, 240),
   };
 }
 
@@ -297,13 +309,26 @@ async function handleGrabMedia() {
       return;
     }
 
+    const cleanTitle = String(payload?.rawTitle || '')
+      .replace(/^[\d,.\s]+likes?,\s*[\d,.\s]+comments?\s*-\s*[^:]{1,80}:\s*/i, '')
+      .replace(/https?:\/\/\S+/gi, ' ')
+      .replace(/[#@][a-zA-Z0-9._-]+/g, ' ')
+      .replace(/[^a-zA-Z0-9]+/g, ' ')
+      .trim()
+      .split(/\s+/)
+      .slice(0, 8)
+      .join('-')
+      .slice(0, 44)
+      .replace(/^-+|-+$/g, '');
+    const baseLabel = cleanTitle.length >= 3 ? cleanTitle : currentShortcode;
+
     currentMedia = rawItems.map((i, idx) => {
       const ext = i.kind === 'video' ? 'mp4' : 'jpg';
       const num = String(idx + 1).padStart(2, '0');
       return {
         kind: i.kind,
         url: i.url,
-        filename: sanitizeFile(`${currentShortcode}_${num}.${ext}`, ext),
+        filename: sanitizeFile(`${baseLabel}_${num}.${ext}`, ext),
       };
     });
     renderMediaList(currentMedia);
