@@ -95,9 +95,11 @@ export function LoginView({ configured, onSuccess }: LoginViewProps) {
           </button>
         </form>
 
-        <p className="hint row">
-          <ShieldCheck size={14} /> Protected with scrypt hashes, HttpOnly SameSite=Strict cookies, CSRF checks &amp; rate
-          limiting.
+        <p className="hint login-sec-note">
+          <ShieldCheck size={14} />{' '}
+          <span>
+            Protected with scrypt hashes, HttpOnly SameSite=Strict cookies, CSRF checks &amp; rate limiting.
+          </span>
         </p>
       </div>
     </div>

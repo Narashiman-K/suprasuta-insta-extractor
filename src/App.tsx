@@ -40,7 +40,7 @@ const DEFAULT_BATCH_OPTIONS: BatchOptions = {
   includeMetadataJson: true,
   includeMetadataCsv: true,
   delayMs: 1200,
-  autoZipOnComplete: false,
+  autoZipOnComplete: true,
 };
 
 function sleep(ms: number): Promise<void> {
@@ -221,12 +221,6 @@ export function App() {
         working[i] = { ...item, status: 'done', result: res.data, error: undefined };
         newlyExtracted.push(res.data);
         setVault((prev) => addPostToVault(prev, res.data));
-
-        if (batchOptions.actionMode === 'immediate' && !batchOptions.autoZipOnComplete) {
-          for (const media of res.data.media) {
-            triggerUrlDownload(media.downloadUrl, media.filename);
-          }
-        }
       } else {
         working[i] = { ...item, status: 'error', error: res.error };
       }
@@ -242,7 +236,7 @@ export function App() {
     setBatchRunning(false);
     if (!cancelBatchRef.current) {
       setBatchStatus(`Finished! ${newlyExtracted.length} post(s) extracted in this run.`);
-      if (batchOptions.autoZipOnComplete && newlyExtracted.length > 0) {
+      if ((batchOptions.autoZipOnComplete || batchOptions.actionMode === 'immediate') && newlyExtracted.length > 0) {
         setZipBusy(true);
         await downloadPostsAsZip(newlyExtracted, {
           includeJson: batchOptions.includeMetadataJson,
@@ -614,8 +608,8 @@ export function App() {
                       onChange={(e) => setBatchOptions((o) => ({ ...o, autoZipOnComplete: e.target.checked }))}
                     />
                     <span>
-                      <span className="option-label">Auto-bundle ZIP when finished</span>
-                      <span className="option-desc">Creates one safe ZIP file in your browser when the run ends.</span>
+                      <span className="option-label">Single ZIP download when finished</span>
+                      <span className="option-desc">Bundles all files into one .zip so your browser only prompts once.</span>
                     </span>
                   </label>
 

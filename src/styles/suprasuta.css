@@ -832,6 +832,20 @@ a {
   height: 4.1rem;
 }
 
+.login-sec-note {
+  margin-top: 1rem;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+  line-height: 1.45;
+}
+
+.login-sec-note svg {
+  flex: none;
+  margin-top: 0.15rem;
+  color: var(--hue-emerald);
+}
+
 /* Stat Tiles */
 .stat-row {
   display: grid;

@@ -3,14 +3,15 @@
 import JSZip from 'jszip';
 import type { ExtractedPost, VaultEntry } from './types';
 
-const ALLOWED_EXT = new Set(['jpg', 'jpeg', 'png', 'webp', 'mp4']);
+const ALLOWED_MEDIA_EXT = new Set(['jpg', 'jpeg', 'png', 'webp', 'mp4']);
+const ALLOWED_DOWNLOAD_EXT = new Set(['jpg', 'jpeg', 'png', 'webp', 'mp4', 'zip', 'json', 'csv']);
 const WIN_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
 
-export function safeFileName(raw: string): string {
-  const base = raw.split(/[\\/]/).pop() ?? 'media.jpg';
+function sanitizeWithAllowlist(raw: string, allowlist: Set<string>, fallbackExt: string): string {
+  const base = raw.split(/[\\/]/).pop() ?? `media.${fallbackExt}`;
   const dot = base.lastIndexOf('.');
   const rawStem = dot > 0 ? base.slice(0, dot) : base;
-  const rawExt = dot > 0 ? base.slice(dot + 1).toLowerCase() : 'jpg';
+  const rawExt = dot > 0 ? base.slice(dot + 1).toLowerCase() : fallbackExt;
   let stem = rawStem
     .replace(/[\u0000-\u001f\u007f]/g, '')
     .replace(/\.\.+/g, '_')
@@ -19,8 +20,16 @@ export function safeFileName(raw: string): string {
     .replace(/^[_.-]+|[_.-]+$/g, '')
     .slice(0, 80);
   if (!stem || WIN_RESERVED.test(stem)) stem = 'media';
-  const ext = ALLOWED_EXT.has(rawExt) ? (rawExt === 'jpeg' ? 'jpg' : rawExt) : 'jpg';
+  const ext = allowlist.has(rawExt) ? (rawExt === 'jpeg' ? 'jpg' : rawExt) : fallbackExt;
   return `${stem}.${ext}`;
+}
+
+export function safeFileName(raw: string): string {
+  return sanitizeWithAllowlist(raw, ALLOWED_MEDIA_EXT, 'jpg');
+}
+
+export function safeDownloadFileName(raw: string, fallbackExt = 'zip'): string {
+  return sanitizeWithAllowlist(raw, ALLOWED_DOWNLOAD_EXT, fallbackExt);
 }
 
 export function sanitizeCsvCell(value: unknown): string {
@@ -32,11 +41,11 @@ export function sanitizeCsvCell(value: unknown): string {
   return `"${str.replace(/"/g, '""')}"`;
 }
 
-export function triggerBlobDownload(blob: Blob, filename: string): void {
+export function triggerBlobDownload(blob: Blob, filename: string, fallbackExt = 'zip'): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = safeFileName(filename);
+  a.download = safeDownloadFileName(filename, fallbackExt);
   a.rel = 'noopener noreferrer';
   document.body.appendChild(a);
   a.click();
@@ -130,11 +139,10 @@ export async function downloadPostsAsZip(
     zip.file('metadata.csv', buildMetadataCsv(posts));
   }
 
-  const blob = await zip.generateAsync({ type: 'blob', compression: 'STORE' });
-  const name = safeFileName(options.zipName ?? `suprasuta_media_${new Date().toISOString().slice(0, 10)}.zip`);
-  // Ensure .zip extension since safeFileName restricts to media extensions
-  const finalName = name.replace(/\.[a-z0-9]+$/i, '') + '.zip';
-  triggerBlobDownload(blob, finalName);
+  const blob = await zip.generateAsync({ type: 'blob', mimeType: 'application/zip', compression: 'STORE' });
+  const rawZipName = options.zipName ?? `suprasuta_media_${new Date().toISOString().slice(0, 10)}.zip`;
+  const finalName = safeDownloadFileName(rawZipName, 'zip').replace(/\.[a-z0-9]+$/i, '') + '.zip';
+  triggerBlobDownload(blob, finalName, 'zip');
 
   return { filesAdded: usedNames.size, failed };
 }

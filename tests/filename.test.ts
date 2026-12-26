@@ -6,6 +6,7 @@ import {
   sanitizeSegment,
   sanitizeZipEntryName,
 } from '../api/_lib/filename';
+import { safeDownloadFileName, safeFileName } from '../src/lib/export';
 
 describe('Filename Sanitization & Zip-Slip Defense', () => {
   it('strips path traversal, separators, and null bytes', () => {
@@ -28,6 +29,16 @@ describe('Filename Sanitization & Zip-Slip Defense', () => {
     expect(safeExtension('svg')).toBe('jpg'); // blocks SVG XSS
     expect(safeExtension('html')).toBe('jpg');
     expect(safeExtension('exe')).toBe('jpg');
+  });
+
+  it('preserves .zip, .json, and .csv download extensions while blocking unsafe types', () => {
+    expect(safeDownloadFileName('suprasuta_media_2026-12-26.zip')).toBe('suprasuta_media_2026-12-26.zip');
+    expect(safeDownloadFileName('../../evil_bundle.zip')).toBe('evil_bundle.zip');
+    expect(safeDownloadFileName('metadata.json', 'json')).toBe('metadata.json');
+    expect(safeDownloadFileName('metadata.csv', 'csv')).toBe('metadata.csv');
+    expect(safeDownloadFileName('payload.exe', 'zip')).toBe('payload.zip');
+    expect(safeDownloadFileName('payload.html', 'zip')).toBe('payload.zip');
+    expect(safeFileName('photo.jpg')).toBe('photo.jpg');
   });
 
   it('builds consistent naming templates', () => {
