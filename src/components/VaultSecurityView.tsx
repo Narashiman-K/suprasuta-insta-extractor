@@ -21,6 +21,7 @@ import {
   type FolderFilePreview,
   type SavedFolderRecord,
 } from '../lib/storageDb';
+import { platformShort } from '../lib/urlNormalize';
 import type { VaultEntry } from '../lib/types';
 
 interface VaultSecurityViewProps {
@@ -173,7 +174,7 @@ export function VaultSecurityView({
     {
       hue: 'hue-emerald',
       title: 'SSRF & Open-Proxy Defense',
-      desc: 'Strict HTTPS Instagram, Facebook & Meta CDN allowlists, private/loopback/metadata IP blocking (169.254.169.254, RFC1918, IPv6), and manual redirect re-validation.',
+      desc: 'Strict HTTPS allowlists for Instagram, Facebook, X & LinkedIn + Meta/X/LinkedIn CDNs, blocking private/loopback/metadata IPs & unsafe redirects.',
     },
     {
       hue: 'hue-amber',
@@ -198,7 +199,7 @@ export function VaultSecurityView({
     {
       hue: 'hue-teal',
       title: 'Least-Privilege MV3 Extension',
-      desc: 'Scoped strictly to instagram.com & facebook.com tabs, zero eval, zero innerHTML, and 24-hour scoped Bearer tokens.',
+      desc: 'Scoped strictly to instagram.com, facebook.com, x.com/twitter.com & linkedin.com tabs — zero eval, zero innerHTML, and 24-hour scoped Bearer tokens.',
     },
   ];
 
@@ -332,15 +333,27 @@ export function VaultSecurityView({
           />
 
           {filtered.length === 0 ? (
-            <p className="hint">No saved posts yet. Extracted Instagram &amp; Facebook posts are recorded here locally.</p>
+            <p className="hint">
+              No saved posts yet. Extracted Instagram, Facebook, X &amp; LinkedIn posts are recorded here locally.
+            </p>
           ) : (
             <div className="queue-list">
               {filtered.map((item) => (
                 <div key={`${item.platform ?? 'instagram'}:${item.shortcode}`} className="queue-row">
                   <div>
                     <div className="row">
-                      <span className={`chip ${item.platform === 'facebook' ? 'chip-info' : 'chip-warn'}`}>
-                        {item.platform === 'facebook' ? 'FB' : 'IG'}
+                      <span
+                        className={`chip ${
+                          item.platform === 'facebook'
+                            ? 'chip-info'
+                            : item.platform === 'x'
+                              ? 'chip-violet'
+                              : item.platform === 'linkedin'
+                                ? 'chip-ok'
+                                : 'chip-warn'
+                        }`}
+                      >
+                        {platformShort(item.platform)}
                       </span>
                       <strong>@{item.username}</strong>
                       <span className="mono">{item.shortcode}</span>
@@ -379,7 +392,7 @@ export function VaultSecurityView({
               <h2>Chrome / Edge / Brave Pairing</h2>
             </div>
           </div>
-          <span className="chip chip-violet">IG + FB · MV3</span>
+          <span className="chip chip-violet">IG · FB · X · LI · MV3</span>
         </div>
 
         <div className="stack-sm">

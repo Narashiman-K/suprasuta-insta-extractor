@@ -46,7 +46,7 @@ import type {
   QueueItem,
   VaultEntry,
 } from './lib/types';
-import { normalizeUrlClient, parseMultipleUrlsClient } from './lib/urlNormalize';
+import { normalizeUrlClient, parseMultipleUrlsClient, platformShort } from './lib/urlNormalize';
 import { addPostToVault, clearVault, loadTheme, loadVault, removeFromVault, saveTheme } from './lib/vault';
 
 const DEFAULT_BATCH_OPTIONS: BatchOptions = {
@@ -431,7 +431,7 @@ export function App() {
             <img src="/icons/AN_icon_128_dark.png" alt="Suprasūtā logo" className="brand-mark" />
             <div>
               <h1 className="brand-title">Suprasūtā Media Extractor</h1>
-              <p className="brand-tagline">Instagram &amp; Facebook — AI notes, carousels &amp; learning videos.</p>
+              <p className="brand-tagline">Instagram, Facebook, X &amp; LinkedIn — AI notes &amp; learning videos.</p>
             </div>
           </div>
 
@@ -552,12 +552,12 @@ export function App() {
 
               <div className="stack">
                 <div className="field">
-                  <label htmlFor="single-url-input">Instagram or Facebook URL</label>
+                  <label htmlFor="single-url-input">Instagram, Facebook, X or LinkedIn URL</label>
                   <input
                     id="single-url-input"
                     className="input mono"
                     type="url"
-                    placeholder="https://www.instagram.com/p/... or https://www.facebook.com/reel/..."
+                    placeholder="https://www.instagram.com/p/... | facebook.com/reel/... | x.com/.../status/... | linkedin.com/posts/..."
                     value={singleUrl}
                     onChange={(e) => setSingleUrl(e.target.value)}
                     onKeyDown={(e) => {
@@ -568,8 +568,18 @@ export function App() {
 
                 {singlePreviewNorm?.ok && singlePreviewNorm.data && (
                   <div className="row">
-                    <span className={`chip ${singlePreviewNorm.data.platform === 'facebook' ? 'chip-info' : 'chip-warn'}`}>
-                      {singlePreviewNorm.data.platform === 'facebook' ? 'FB' : 'IG'}
+                    <span
+                      className={`chip ${
+                        singlePreviewNorm.data.platform === 'facebook'
+                          ? 'chip-info'
+                          : singlePreviewNorm.data.platform === 'x'
+                            ? 'chip-violet'
+                            : singlePreviewNorm.data.platform === 'linkedin'
+                              ? 'chip-ok'
+                              : 'chip-warn'
+                      }`}
+                    >
+                      {platformShort(singlePreviewNorm.data.platform)}
                     </span>
                     <span className="chip chip-ok">
                       <CheckCircle2 size={12} /> Valid /{singlePreviewNorm.data.kind}/{singlePreviewNorm.data.shortcode}
@@ -652,7 +662,7 @@ export function App() {
               <div className="card-header">
                 <div>
                   <span className="card-kicker">Bulk Paste &amp; Cleanup</span>
-                  <h2>Paste multiple Instagram &amp; Facebook links</h2>
+                  <h2>Paste multiple IG, FB, X &amp; LinkedIn links</h2>
                 </div>
                 <span className="chip chip-warn">Auto-strips tracking params</span>
               </div>
@@ -665,7 +675,7 @@ export function App() {
                   <textarea
                     id="multi-url-input"
                     className="textarea"
-                    placeholder={`https://www.instagram.com/p/...\nhttps://www.instagram.com/reel/...\nhttps://www.facebook.com/reel/...\nhttps://fb.watch/...\n(Duplicates & tracking tags are cleaned automatically)`}
+                    placeholder={`https://www.instagram.com/p/...\nhttps://www.facebook.com/reel/...\nhttps://x.com/user/status/...\nhttps://www.linkedin.com/posts/...\n(Duplicates & tracking tags are cleaned automatically)`}
                     value={multiText}
                     onChange={(e) => setMultiText(e.target.value)}
                   />
@@ -1024,7 +1034,7 @@ export function App() {
 
         <footer className="footer">
           <p>
-            Suprasūtā Media Extractor <span className="mono">v20261226.2.0</span> · Personal AI-notes &amp; learning
+            Suprasūtā Media Extractor <span className="mono">v20261226.3.0</span> · Personal AI-notes &amp; learning
             archival utility · Strict SSRF, CSP, CSRF &amp; Zip-Slip defenses enabled · Use responsibly and respect
             creator rights.
           </p>

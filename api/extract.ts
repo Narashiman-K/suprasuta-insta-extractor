@@ -3,7 +3,9 @@ import { authenticateRequest, getSessionSecret } from './_lib/auth.js';
 import { extractFacebookPost } from './_lib/facebook.js';
 import type { NamingTemplate } from './_lib/filename.js';
 import { extractInstagramPost } from './_lib/instagram.js';
+import { extractLinkedInPost } from './_lib/linkedin.js';
 import { signMediaToken } from './_lib/mediaToken.js';
+import { extractXPost } from './_lib/x.js';
 import { normalizeMediaUrl } from './_lib/urlSafety.js';
 import {
   applyCors,
@@ -89,7 +91,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
   const result =
     platform === 'facebook'
       ? await extractFacebookPost(normalized.data.canonicalUrl, { template })
-      : await extractInstagramPost(normalized.data.canonicalUrl, { template });
+      : platform === 'x'
+        ? await extractXPost(normalized.data.canonicalUrl, { template })
+        : platform === 'linkedin'
+          ? await extractLinkedInPost(normalized.data.canonicalUrl, { template })
+          : await extractInstagramPost(normalized.data.canonicalUrl, { template });
   if (result.status !== 'ok') {
     const statusCode =
       result.status === 'invalid_url'

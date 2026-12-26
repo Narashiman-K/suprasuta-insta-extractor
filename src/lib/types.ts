@@ -6,8 +6,8 @@ export type NamingTemplate =
   | 'code_index'
   | 'date_user_code_index';
 export type ActionMode = 'preview' | 'immediate';
-export type MediaPlatform = 'instagram' | 'facebook';
-export type InstagramPostKind = 'p' | 'reel' | 'tv' | 'video' | 'watch' | 'share';
+export type MediaPlatform = 'instagram' | 'facebook' | 'x' | 'linkedin';
+export type InstagramPostKind = 'p' | 'reel' | 'tv' | 'video' | 'watch' | 'share' | 'status' | 'post';
 export type ActiveTab = 'single' | 'multi' | 'batch' | 'vault' | 'admin';
 export type UserRole = 'admin' | 'member';
 export type AuthProvider = 'password' | 'email' | 'google' | 'microsoft';

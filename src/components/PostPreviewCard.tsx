@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Archive, Download, ExternalLink, FileJson, Film, FolderDown, Image as ImageIcon } from 'lucide-react';
 import { buildSmartZipName, downloadPostsAsZip, downloadTextFile, slugifyCaptionTitle, triggerUrlDownload } from '../lib/export';
+import { platformLabel } from '../lib/urlNormalize';
 import type { ExtractedPost } from '../lib/types';
 
 interface PostPreviewCardProps {
@@ -68,8 +69,18 @@ export function PostPreviewCard({ post, hueClass = 'hue-teal', folderName, onSav
           </h3>
         </div>
         <div className="row">
-          <span className={`chip ${post.platform === 'facebook' ? 'chip-info' : 'chip-warn'}`}>
-            {post.platform === 'facebook' ? 'Facebook' : 'Instagram'}
+          <span
+            className={`chip ${
+              post.platform === 'facebook'
+                ? 'chip-info'
+                : post.platform === 'x'
+                  ? 'chip-violet'
+                  : post.platform === 'linkedin'
+                    ? 'chip-ok'
+                    : 'chip-warn'
+            }`}
+          >
+            {platformLabel(post.platform)}
           </span>
           {post.source && <span className="chip chip-info">{post.source}</span>}
           <a className="btn btn-sm" href={post.canonicalUrl} target="_blank" rel="noopener noreferrer">

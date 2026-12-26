@@ -16,10 +16,20 @@ const ALLOWED_HOSTS = new Set([
   'www.facebook.com',
   'm.facebook.com',
   'web.facebook.com',
+  'x.com',
+  'www.x.com',
+  'twitter.com',
+  'www.twitter.com',
+  'mobile.twitter.com',
+  'linkedin.com',
+  'www.linkedin.com',
 ]);
 const IG_PATH_RE = /^\/(?:[A-Za-z0-9._-]{1,32}\/)?(p|reel|reels|tv)\/([A-Za-z0-9_-]{5,32})(?:\/|$)/i;
 const FB_REEL_RE = /^\/reel\/([A-Za-z0-9_-]{5,40})(?:\/|$)/i;
 const FB_VID_RE = /^\/(?:[A-Za-z0-9._-]{1,64}\/)?videos\/(?:[A-Za-z0-9._-]{1,64}\/)?(\d{5,32})(?:\/|$)/i;
+const X_STATUS_RE = /^\/(?:i\/web|[A-Za-z0-9_]{1,15})\/status\/(\d{5,25})(?:\/|$)/i;
+const LI_POST_RE = /^\/posts\/([A-Za-z0-9._%-]{6,120})(?:\/|$)/i;
+const LI_FEED_RE = /^\/feed\/update\/(urn:li:(?:activity|share|ugcPost):(\d{5,30}))(?:\/|$)/i;
 const ALLOWED_EXT = new Set(['jpg', 'jpeg', 'png', 'webp', 'mp4']);
 
 let currentMedia = [];
@@ -41,11 +51,16 @@ function isAllowedCdn(rawUrl) {
     const u = new URL(rawUrl);
     if (u.protocol !== 'https:' || u.username || u.password) return false;
     const h = u.hostname.toLowerCase();
+    if (h === 'static.cdninstagram.com' || h.startsWith('static.')) return false;
     return (
       h === 'cdninstagram.com' ||
       h.endsWith('.cdninstagram.com') ||
       h === 'fbcdn.net' ||
-      h.endsWith('.fbcdn.net')
+      h.endsWith('.fbcdn.net') ||
+      h === 'pbs.twimg.com' ||
+      h === 'video.twimg.com' ||
+      h === 'media.licdn.com' ||
+      h === 'dms.licdn.com'
     );
   } catch {
     return false;
@@ -115,6 +130,37 @@ function normalizeIgUrl(rawUrl) {
         };
       }
     }
+    if (h.includes('x.com') || h.includes('twitter.com')) {
+      const xm = X_STATUS_RE.exec(u.pathname);
+      if (xm) {
+        return {
+          platform: 'X',
+          canonicalUrl: `https://x.com/i/status/${xm[1]}`,
+          kind: 'status',
+          shortcode: xm[1],
+        };
+      }
+    }
+    if (h.includes('linkedin.com')) {
+      const fm = LI_FEED_RE.exec(u.pathname);
+      if (fm) {
+        return {
+          platform: 'LI',
+          canonicalUrl: `https://www.linkedin.com/feed/update/${fm[1]}/`,
+          kind: 'post',
+          shortcode: fm[2],
+        };
+      }
+      const pm = LI_POST_RE.exec(u.pathname);
+      if (pm) {
+        return {
+          platform: 'LI',
+          canonicalUrl: `https://www.linkedin.com/posts/${pm[1]}`,
+          kind: 'post',
+          shortcode: pm[1].slice(-20).replace(/[^a-zA-Z0-9_-]/g, ''),
+        };
+      }
+    }
     return null;
   } catch {
     return null;
@@ -141,7 +187,11 @@ function pageGrabMedia() {
         h === 'cdninstagram.com' ||
         h.endsWith('.cdninstagram.com') ||
         h === 'fbcdn.net' ||
-        h.endsWith('.fbcdn.net')
+        h.endsWith('.fbcdn.net') ||
+        h === 'pbs.twimg.com' ||
+        h === 'video.twimg.com' ||
+        h === 'media.licdn.com' ||
+        h === 'dms.licdn.com'
       );
     } catch {
       return false;
@@ -220,13 +270,16 @@ function pageGrabMedia() {
   };
 }
 
-// Executed inside the active Instagram or Facebook tab (read-only link scan)
+// Executed inside the active IG, FB, X, or LinkedIn tab (read-only link scan)
 function pageCollectLinks() {
   const found = [];
   const seen = new Set();
   const igRe = /^\/(?:[A-Za-z0-9._-]{1,32}\/)?(p|reel|reels|tv)\/([A-Za-z0-9_-]{5,32})(?:\/|$)/i;
   const fbReelRe = /^\/reel\/([A-Za-z0-9_-]{5,40})(?:\/|$)/i;
   const fbVidRe = /^\/(?:[A-Za-z0-9._-]{1,64}\/)?videos\/(?:[A-Za-z0-9._-]{1,64}\/)?(\d{5,32})(?:\/|$)/i;
+  const xRe = /^\/(?:i\/web|[A-Za-z0-9_]{1,15})\/status\/(\d{5,25})(?:\/|$)/i;
+  const liFeedRe = /^\/feed\/update\/(urn:li:(?:activity|share|ugcPost):(\d{5,30}))(?:\/|$)/i;
+  const liPostRe = /^\/posts\/([A-Za-z0-9._%-]{6,120})(?:\/|$)/i;
 
   document.querySelectorAll('a[href]').forEach((a) => {
     try {
@@ -261,6 +314,24 @@ function pageCollectLinks() {
         if (vm && !seen.has(`fb:${vm[1]}`)) {
           seen.add(`fb:${vm[1]}`);
           found.push(`https://www.facebook.com/watch/?v=${vm[1]}`);
+        }
+      } else if (h.endsWith('x.com') || h.endsWith('twitter.com')) {
+        const xm = xRe.exec(u.pathname);
+        if (xm && !seen.has(`x:${xm[1]}`)) {
+          seen.add(`x:${xm[1]}`);
+          found.push(`https://x.com/i/status/${xm[1]}`);
+        }
+      } else if (h.endsWith('linkedin.com')) {
+        const fm = liFeedRe.exec(u.pathname);
+        if (fm && !seen.has(`li:${fm[2]}`)) {
+          seen.add(`li:${fm[2]}`);
+          found.push(`https://www.linkedin.com/feed/update/${fm[1]}/`);
+          return;
+        }
+        const pm = liPostRe.exec(u.pathname);
+        if (pm && !seen.has(`li:${pm[1]}`)) {
+          seen.add(`li:${pm[1]}`);
+          found.push(`https://www.linkedin.com/posts/${pm[1]}`);
         }
       }
     } catch {
@@ -444,10 +515,10 @@ async function init() {
     const norm = normalizeIgUrl(tab.url);
     if (norm) {
       statusEl.textContent = `Detected [${norm.platform}] /${norm.kind}/${norm.shortcode}`;
-    } else if (/instagram\.com|facebook\.com/i.test(tab.url)) {
+    } else if (/instagram\.com|facebook\.com|x\.com|twitter\.com|linkedin\.com/i.test(tab.url)) {
       statusEl.textContent = 'Ready — click Collect Page Links or open a post/video.';
     } else {
-      statusEl.textContent = 'Navigate to instagram.com or facebook.com to grab media.';
+      statusEl.textContent = 'Navigate to IG, FB, X, or LinkedIn to grab media.';
     }
   } else {
     statusEl.textContent = 'No active tab detected.';

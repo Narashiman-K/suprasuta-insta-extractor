@@ -1,5 +1,5 @@
 // Strict URL normalization, tracking-parameter stripping, and SSRF defense-in-depth
-// Supports Instagram (posts/reels/tv) and Facebook (reels/watch/videos/share/fb.watch)
+// Supports Instagram, Facebook, X (Twitter), and LinkedIn
 
 const INSTAGRAM_HOSTS = new Set([
   'instagram.com',
@@ -18,12 +18,31 @@ const FACEBOOK_HOSTS = new Set([
   'www.fb.watch',
 ]);
 
+const X_HOSTS = new Set([
+  'x.com',
+  'www.x.com',
+  'twitter.com',
+  'www.twitter.com',
+  'mobile.twitter.com',
+  'mobile.x.com',
+]);
+
+const LINKEDIN_HOSTS = new Set([
+  'linkedin.com',
+  'www.linkedin.com',
+  'lnkd.in',
+]);
+
 const SHORTCODE_REGEX = /^[A-Za-z0-9_-]{5,32}$/;
 const IG_PATH_REGEX = /^\/(?:[A-Za-z0-9._-]{1,32}\/)?(p|reel|reels|tv)\/([A-Za-z0-9_-]{5,32})(?:\/|$)/i;
 const FB_ID_REGEX = /^[A-Za-z0-9._-]{4,64}$/;
+const X_STATUS_REGEX = /^\/(?:i\/web|[A-Za-z0-9_]{1,15})\/status\/(\d{5,25})(?:\/|$)/i;
+const LI_POST_REGEX = /^\/posts\/([A-Za-z0-9._%-]{6,120})(?:\/|$)/i;
+const LI_FEED_REGEX = /^\/feed\/update\/(urn:li:(?:activity|share|ugcPost):(\d{5,30}))(?:\/|$)/i;
+const LI_SHORT_REGEX = /^\/([A-Za-z0-9_-]{4,24})(?:\/|$)/;
 
-export type MediaPlatform = 'instagram' | 'facebook';
-export type InstagramPostKind = 'p' | 'reel' | 'tv' | 'video' | 'watch' | 'share';
+export type MediaPlatform = 'instagram' | 'facebook' | 'x' | 'linkedin';
+export type InstagramPostKind = 'p' | 'reel' | 'tv' | 'video' | 'watch' | 'share' | 'status' | 'post';
 
 export interface NormalizedInstagramUrl {
   platform: MediaPlatform;
@@ -59,39 +78,29 @@ export function isBlockedIpOrHost(hostname: string): boolean {
     return true;
   }
 
-  // Reject pure decimal/hex/octal single-token IP obfuscation (e.g. 2130706433, 0x7f000001)
-  if (/^(0x[0-9a-f]+|\d+)$/i.test(host)) {
-    return true;
-  }
+  if (/^(0x[0-9a-f]+|\d+)$/i.test(host)) return true;
 
-  // IPv4 check (including leading-zero octal attempts)
   const ipv4Parts = host.split('.');
   if (ipv4Parts.length === 4 && ipv4Parts.every((p) => /^\d+$/.test(p))) {
     if (ipv4Parts.some((p) => p.length > 1 && p.startsWith('0'))) return true;
     const nums = ipv4Parts.map(Number);
     const [a = -1, b = -1] = nums;
     if (nums.some((n) => n < 0 || n > 255)) return true;
-    if (a === 0) return true; // 0.0.0.0/8
-    if (a === 10) return true; // RFC1918
-    if (a === 127) return true; // Loopback
-    if (a === 169 && b === 254) return true; // Link-local / AWS/GCP metadata
-    if (a === 172 && b >= 16 && b <= 31) return true; // RFC1918
-    if (a === 192 && b === 168) return true; // RFC1918
-    if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT
-    if (a >= 224) return true; // Multicast & reserved
+    if (a === 0 || a === 10 || a === 127 || a >= 224) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true;
   }
 
-  // IPv6 check
   if (host.includes(':')) {
     if (host === '::' || host === '::1' || host === '0:0:0:0:0:0:0:1') return true;
     if (host.startsWith('fe8') || host.startsWith('fe9') || host.startsWith('fea') || host.startsWith('feb')) {
       return true;
     }
-    if (host.startsWith('fc') || host.startsWith('fd')) return true;
-    if (host.startsWith('ff')) return true;
+    if (host.startsWith('fc') || host.startsWith('fd') || host.startsWith('ff')) return true;
     if (host.startsWith('::ffff:')) {
-      const mapped = host.slice('::ffff:'.length);
-      if (isBlockedIpOrHost(mapped)) return true;
+      if (isBlockedIpOrHost(host.slice('::ffff:'.length))) return true;
     }
   }
 
@@ -112,7 +121,7 @@ function precheckUrl(raw: string): { ok: boolean; parsed?: URL; trimmed?: string
   }
 
   if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-    return { ok: false, error: 'Only HTTPS Instagram and Facebook URLs are allowed.' };
+    return { ok: false, error: 'Only HTTPS URLs are allowed.' };
   }
   if (parsed.username || parsed.password) {
     return { ok: false, error: 'URLs containing embedded credentials are blocked.' };
@@ -147,18 +156,15 @@ export function normalizeInstagramUrl(raw: string): UrlValidationResult {
   }
 
   const kind: InstagramPostKind = rawKind === 'reels' || rawKind === 'reel' ? 'reel' : rawKind === 'tv' ? 'tv' : 'p';
-  const strippedParams = [...pre.parsed.searchParams.keys()];
-  const canonicalUrl = `https://www.instagram.com/${kind}/${shortcode}/`;
-
   return {
     ok: true,
     data: {
       platform: 'instagram',
       original: pre.trimmed,
-      canonicalUrl,
+      canonicalUrl: `https://www.instagram.com/${kind}/${shortcode}/`,
       shortcode,
       kind,
-      strippedParams,
+      strippedParams: [...pre.parsed.searchParams.keys()],
     },
   };
 }
@@ -175,25 +181,22 @@ export function normalizeFacebookUrl(raw: string): UrlValidationResult {
   const path = pre.parsed.pathname;
   const allParams = [...pre.parsed.searchParams.keys()];
 
-  // fb.watch/<slug>/
   if (host === 'fb.watch' || host === 'www.fb.watch') {
     const slugMatch = /^\/([A-Za-z0-9_-]{4,40})(?:\/|$)/.exec(path);
     if (!slugMatch?.[1]) return { ok: false, error: 'Invalid fb.watch link.' };
-    const code = slugMatch[1];
     return {
       ok: true,
       data: {
         platform: 'facebook',
         original: pre.trimmed,
-        canonicalUrl: `https://fb.watch/${code}/`,
-        shortcode: code,
+        canonicalUrl: `https://fb.watch/${slugMatch[1]}/`,
+        shortcode: slugMatch[1],
         kind: 'watch',
         strippedParams: allParams,
       },
     };
   }
 
-  // facebook.com/watch/?v=<id>
   if (/^\/watch\/?$/i.test(path)) {
     const vid = pre.parsed.searchParams.get('v') ?? '';
     if (!/^\d{5,32}$/.test(vid)) return { ok: false, error: 'Facebook watch URL requires a numeric video ID (?v=...).' };
@@ -210,59 +213,142 @@ export function normalizeFacebookUrl(raw: string): UrlValidationResult {
     };
   }
 
-  // facebook.com/reel/<id>/
   const reelMatch = /^\/reel\/([A-Za-z0-9_-]{5,40})(?:\/|$)/i.exec(path);
   if (reelMatch?.[1]) {
-    const id = reelMatch[1];
     return {
       ok: true,
       data: {
         platform: 'facebook',
         original: pre.trimmed,
-        canonicalUrl: `https://www.facebook.com/reel/${id}/`,
-        shortcode: id,
+        canonicalUrl: `https://www.facebook.com/reel/${reelMatch[1]}/`,
+        shortcode: reelMatch[1],
         kind: 'reel',
         strippedParams: allParams,
       },
     };
   }
 
-  // facebook.com/<page>/videos/<id>/ or /videos/<id>/
   const vidMatch = /^\/(?:[A-Za-z0-9._-]{1,64}\/)?videos\/(?:[A-Za-z0-9._-]{1,64}\/)?(\d{5,32})(?:\/|$)/i.exec(path);
   if (vidMatch?.[1]) {
-    const id = vidMatch[1];
     return {
       ok: true,
       data: {
         platform: 'facebook',
         original: pre.trimmed,
-        canonicalUrl: `https://www.facebook.com/watch/?v=${id}`,
-        shortcode: id,
+        canonicalUrl: `https://www.facebook.com/watch/?v=${vidMatch[1]}`,
+        shortcode: vidMatch[1],
         kind: 'video',
         strippedParams: allParams,
       },
     };
   }
 
-  // facebook.com/share/r/<id>/ or /share/v/<id>/
   const shareMatch = /^\/share\/(r|v)\/([A-Za-z0-9_-]{4,48})(?:\/|$)/i.exec(path);
   if (shareMatch?.[1] && shareMatch[2] && FB_ID_REGEX.test(shareMatch[2])) {
-    const sub = shareMatch[1].toLowerCase();
-    const id = shareMatch[2];
     return {
       ok: true,
       data: {
         platform: 'facebook',
         original: pre.trimmed,
-        canonicalUrl: `https://www.facebook.com/share/${sub}/${id}/`,
-        shortcode: id,
+        canonicalUrl: `https://www.facebook.com/share/${shareMatch[1].toLowerCase()}/${shareMatch[2]}/`,
+        shortcode: shareMatch[2],
         kind: 'share',
         strippedParams: allParams,
       },
     };
   }
 
-  return { ok: false, error: 'URL must point to a Facebook Reel (/reel/), Watch (/watch/?v=), Video (/videos/), or Share (/share/r|v/) link.' };
+  return { ok: false, error: 'URL must point to a Facebook Reel (/reel/), Watch (/watch/?v=), Video (/videos/), or Share link.' };
+}
+
+export function normalizeXUrl(raw: string): UrlValidationResult {
+  const pre = precheckUrl(raw);
+  if (!pre.ok || !pre.parsed || !pre.trimmed) return { ok: false, error: pre.error };
+
+  const host = pre.parsed.hostname.toLowerCase();
+  if (!X_HOSTS.has(host)) {
+    return { ok: false, error: 'Only x.com and twitter.com status links are supported.' };
+  }
+
+  const match = X_STATUS_REGEX.exec(pre.parsed.pathname);
+  if (!match?.[1]) {
+    return { ok: false, error: 'X link must point to a post (/username/status/<id>).' };
+  }
+  const id = match[1];
+  return {
+    ok: true,
+    data: {
+      platform: 'x',
+      original: pre.trimmed,
+      canonicalUrl: `https://x.com/i/status/${id}`,
+      shortcode: id,
+      kind: 'status',
+      strippedParams: [...pre.parsed.searchParams.keys()],
+    },
+  };
+}
+
+export function normalizeLinkedInUrl(raw: string): UrlValidationResult {
+  const pre = precheckUrl(raw);
+  if (!pre.ok || !pre.parsed || !pre.trimmed) return { ok: false, error: pre.error };
+
+  const host = pre.parsed.hostname.toLowerCase();
+  if (!LINKEDIN_HOSTS.has(host)) {
+    return { ok: false, error: 'Only linkedin.com and lnkd.in post links are supported.' };
+  }
+
+  const path = pre.parsed.pathname;
+  const allParams = [...pre.parsed.searchParams.keys()];
+
+  if (host === 'lnkd.in') {
+    const sm = LI_SHORT_REGEX.exec(path);
+    if (!sm?.[1]) return { ok: false, error: 'Invalid lnkd.in link.' };
+    return {
+      ok: true,
+      data: {
+        platform: 'linkedin',
+        original: pre.trimmed,
+        canonicalUrl: `https://lnkd.in/${sm[1]}`,
+        shortcode: sm[1],
+        kind: 'share',
+        strippedParams: allParams,
+      },
+    };
+  }
+
+  const feedMatch = LI_FEED_REGEX.exec(path);
+  if (feedMatch?.[1] && feedMatch[2]) {
+    return {
+      ok: true,
+      data: {
+        platform: 'linkedin',
+        original: pre.trimmed,
+        canonicalUrl: `https://www.linkedin.com/feed/update/${feedMatch[1]}/`,
+        shortcode: feedMatch[2],
+        kind: 'post',
+        strippedParams: allParams,
+      },
+    };
+  }
+
+  const postMatch = LI_POST_REGEX.exec(path);
+  if (postMatch?.[1]) {
+    const slug = postMatch[1];
+    const idTail = /(?:activity|share|ugcPost)-(\d{5,30})/i.exec(slug)?.[1] ?? slug.slice(-24).replace(/[^a-zA-Z0-9_-]/g, '');
+    return {
+      ok: true,
+      data: {
+        platform: 'linkedin',
+        original: pre.trimmed,
+        canonicalUrl: `https://www.linkedin.com/posts/${slug}`,
+        shortcode: idTail || slug.slice(0, 24),
+        kind: 'post',
+        strippedParams: allParams,
+      },
+    };
+  }
+
+  return { ok: false, error: 'LinkedIn link must point to a post (/posts/... or /feed/update/urn:li:...).' };
 }
 
 export function normalizeMediaUrl(raw: string): UrlValidationResult {
@@ -271,11 +357,13 @@ export function normalizeMediaUrl(raw: string): UrlValidationResult {
   const host = pre.parsed.hostname.toLowerCase();
   if (INSTAGRAM_HOSTS.has(host)) return normalizeInstagramUrl(raw);
   if (FACEBOOK_HOSTS.has(host)) return normalizeFacebookUrl(raw);
-  return { ok: false, error: 'Only Instagram (instagram.com, instagr.am) and Facebook (facebook.com, fb.watch) links are supported.' };
+  if (X_HOSTS.has(host)) return normalizeXUrl(raw);
+  if (LINKEDIN_HOSTS.has(host)) return normalizeLinkedInUrl(raw);
+  return { ok: false, error: 'Supported platforms: Instagram, Facebook, X (Twitter), and LinkedIn.' };
 }
 
 /**
- * Strictly validates that an extracted media URL belongs to Instagram / Meta's CDN over HTTPS.
+ * Strictly validates that an extracted media URL belongs to an allowlisted platform CDN over HTTPS.
  * Prevents SSRF / open-proxy abuse if upstream markup is spoofed or tampered with.
  */
 export function isAllowedInstagramCdnUrl(raw: string): boolean {
@@ -298,15 +386,20 @@ export function isAllowedInstagramCdnUrl(raw: string): boolean {
     host === 'cdninstagram.com' ||
     host.endsWith('.cdninstagram.com') ||
     host === 'fbcdn.net' ||
-    host.endsWith('.fbcdn.net')
+    host.endsWith('.fbcdn.net') ||
+    host === 'pbs.twimg.com' ||
+    host === 'video.twimg.com' ||
+    host === 'media.licdn.com' ||
+    host === 'dms.licdn.com'
   );
 }
+
+export const isAllowedMediaCdnUrl = isAllowedInstagramCdnUrl;
 
 export function isAllowedInstagramHostUrl(raw: string): boolean {
   try {
     const parsed = new URL(raw);
-    if (parsed.protocol !== 'https:') return false;
-    if (parsed.username || parsed.password) return false;
+    if (parsed.protocol !== 'https:' || parsed.username || parsed.password) return false;
     if (parsed.port && parsed.port !== '443') return false;
     const host = parsed.hostname.toLowerCase();
     return !isBlockedIpOrHost(host) && INSTAGRAM_HOSTS.has(host);
@@ -318,11 +411,34 @@ export function isAllowedInstagramHostUrl(raw: string): boolean {
 export function isAllowedFacebookHostUrl(raw: string): boolean {
   try {
     const parsed = new URL(raw);
-    if (parsed.protocol !== 'https:') return false;
-    if (parsed.username || parsed.password) return false;
+    if (parsed.protocol !== 'https:' || parsed.username || parsed.password) return false;
     if (parsed.port && parsed.port !== '443') return false;
     const host = parsed.hostname.toLowerCase();
     return !isBlockedIpOrHost(host) && FACEBOOK_HOSTS.has(host);
+  } catch {
+    return false;
+  }
+}
+
+export function isAllowedXHostUrl(raw: string): boolean {
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== 'https:' || parsed.username || parsed.password) return false;
+    if (parsed.port && parsed.port !== '443') return false;
+    const host = parsed.hostname.toLowerCase();
+    return !isBlockedIpOrHost(host) && (X_HOSTS.has(host) || host === 'cdn.syndication.twimg.com');
+  } catch {
+    return false;
+  }
+}
+
+export function isAllowedLinkedInHostUrl(raw: string): boolean {
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== 'https:' || parsed.username || parsed.password) return false;
+    if (parsed.port && parsed.port !== '443') return false;
+    const host = parsed.hostname.toLowerCase();
+    return !isBlockedIpOrHost(host) && LINKEDIN_HOSTS.has(host);
   } catch {
     return false;
   }
@@ -340,7 +456,11 @@ export function extractMediaUrlsFromText(text: string, maxUrls = 100): BatchExtr
 
   const bareMatches = safeText
     .split(/[\s,;]+/)
-    .filter((token) => /^(www\.|m\.|web\.)?(instagram\.com|instagr\.am|facebook\.com|fb\.watch)\//i.test(token))
+    .filter((token) =>
+      /^(www\.|m\.|web\.|mobile\.)?(instagram\.com|instagr\.am|facebook\.com|fb\.watch|x\.com|twitter\.com|linkedin\.com|lnkd\.in)\//i.test(
+        token,
+      ),
+    )
     .map((token) => `https://${token}`);
 
   const candidates = [...urlCandidates, ...bareMatches];

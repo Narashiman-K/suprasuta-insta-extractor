@@ -16,7 +16,16 @@ describe('Browser Extension & Static Security Policy Audit', () => {
 
     expect(manifest.manifest_version).toBe(3);
     expect(manifest.host_permissions).not.toContain('<all_urls>');
-    expect(manifest.host_permissions.every((h) => h.includes('instagram.com') || h.includes('facebook.com'))).toBe(true);
+    expect(
+      manifest.host_permissions.every(
+        (h) =>
+          h.includes('instagram.com') ||
+          h.includes('facebook.com') ||
+          h.includes('x.com') ||
+          h.includes('twitter.com') ||
+          h.includes('linkedin.com'),
+      ),
+    ).toBe(true);
     expect(manifest.content_security_policy.extension_pages).toContain("script-src 'self'");
     expect(manifest.content_security_policy.extension_pages).toContain("object-src 'none'");
   });
