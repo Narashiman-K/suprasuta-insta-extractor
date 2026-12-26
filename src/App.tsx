@@ -565,7 +565,7 @@ export function App() {
               <div className="card-header">
                 <div>
                   <span className="card-kicker">Quick Extractor</span>
-                  <h2>Paste a single Instagram URL</h2>
+                  <h2>Paste a single media URL</h2>
                 </div>
                 <div className="segmented" role="group" aria-label="Download behavior">
                   <button
@@ -1180,7 +1180,7 @@ export function App() {
         <footer className="footer">
           <p>
             © 2026 Suprasūtā · Free for personal, non-commercial use only ·{' '}
-            <span className="mono">v20261226.7.0</span>
+            <span className="mono">v20261226.7.1</span>
           </p>
           <p className="footer-legal">{PERSONAL_USE_NOTICE}</p>
         </footer>

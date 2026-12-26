@@ -6,12 +6,11 @@ import { buildMediaFilename, type NamingTemplate } from './filename.js';
 import { decodeHtmlEntities, type ExtractedMediaRaw, type ExtractedPostResult } from './instagram.js';
 import { isAllowedFacebookHostUrl, isAllowedInstagramCdnUrl, normalizeFacebookUrl } from './urlSafety.js';
 
-const MAX_HTML_BYTES = 2 * 1024 * 1024;
+const MAX_HTML_BYTES = 3.5 * 1024 * 1024;
 const FETCH_TIMEOUT_MS = 10_000;
 const MAX_REDIRECTS = 3;
 
-const DESKTOP_UA =
-  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+const APP_UA = 'SuprasutaMediaExtractor/20261226.7.1';
 
 function unescapeFbJsonUrl(raw: string): string {
   return decodeHtmlEntities(
@@ -48,10 +47,18 @@ export function parseFacebookHtml(
   const ogTitle = getMetaTag(html, 'og:title');
   const ogDesc = getMetaTag(html, 'og:description');
   const ogImage = getMetaTag(html, 'og:image');
+  const ogUrl = getMetaTag(html, 'og:url');
   const ogVideo = getMetaTag(html, 'og:video:secure_url') || getMetaTag(html, 'og:video');
 
-  const caption = (ogDesc || ogTitle || '').replace(/\s*\|\s*Facebook\s*$/i, '').trim().slice(0, 2200);
-  const username = 'facebook';
+  const cleanTitle = ogTitle
+    .replace(/\s*\|\s*Facebook\s*$/i, '')
+    .replace(/^\s*[\d.,KMBkmb]+\s+views?\s*[·•|]\s*[\d.,KMBkmb]+\s+reactions?\s*\|\s*/i, '')
+    .trim();
+  const caption = (ogDesc || cleanTitle).replace(/\s*\|\s*Facebook\s*$/i, '').trim().slice(0, 2200);
+
+  let username = 'facebook';
+  const pageMatch = /facebook\.com\/([A-Za-z0-9._-]{2,40})\/videos\//i.exec(ogUrl);
+  if (pageMatch?.[1]) username = pageMatch[1].slice(0, 32);
   const videoCandidates: string[] = [];
 
   // Prefer HD native URLs when present in public embedded script payloads
@@ -180,8 +187,8 @@ async function safeFacebookFetch(startUrl: string): Promise<{ status: number; ur
         redirect: 'manual',
         signal: controller.signal,
         headers: {
-          'User-Agent': DESKTOP_UA,
-          Accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8',
+          'User-Agent': APP_UA,
+          Accept: 'text/html,application/xhtml+xml',
           'Accept-Language': 'en-US,en;q=0.9',
         },
       });

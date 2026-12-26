@@ -8,7 +8,7 @@ const MAX_MEDIA_BYTES = 50 * 1024 * 1024; // 50 MB hard cap per item
 const FETCH_TIMEOUT_MS = 15_000;
 const MAX_REDIRECTS = 3;
 
-const ALLOWED_MEDIA_MIME_PREFIXES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'video/mp4'];
+const ALLOWED_MEDIA_MIME_PREFIXES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/avif', 'video/mp4'];
 
 async function safeCdnFetch(startUrl: string): Promise<Response> {
   let currentUrl = startUrl;
