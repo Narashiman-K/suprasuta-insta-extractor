@@ -1,0 +1,22 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+.vercel/
+
+# Environment & secrets — NEVER commit these!
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+cookies*.txt
+
+# Logs & OS files
+*.log
+.DS_Store
+Thumbs.db
+
+# Coverage
+coverage/

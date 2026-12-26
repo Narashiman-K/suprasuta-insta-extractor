@@ -1,0 +1,29 @@
+{
+  "name": "Suprasūtā Media Extractor",
+  "short_name": "Suprasūtā",
+  "description": "Private, security-hardened Instagram post, carousel & reel extractor for AI notes and learning videos.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0c0e15",
+  "theme_color": "#f0954a",
+  "icons": [
+    {
+      "src": "/icons/AN_icon_64_dark.png",
+      "sizes": "64x64",
+      "type": "image/png"
+    },
+    {
+      "src": "/icons/AN_icon_128_dark.png",
+      "sizes": "128x128",
+      "type": "image/png"
+    },
+    {
+      "src": "/icons/AN_icon_256_dark.png",
+      "sizes": "256x256",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

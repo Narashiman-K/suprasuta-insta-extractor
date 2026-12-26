@@ -1,0 +1,71 @@
+import { describe, expect, it } from 'vitest';
+import {
+  buildMediaFilename,
+  safeExtension,
+  sanitizeCsvCell,
+  sanitizeSegment,
+  sanitizeZipEntryName,
+} from '../api/_lib/filename';
+
+describe('Filename Sanitization & Zip-Slip Defense', () => {
+  it('strips path traversal, separators, and null bytes', () => {
+    expect(sanitizeSegment('../../etc/passwd\u0000', 'fallback')).toBe('etc_passwd');
+    expect(sanitizeZipEntryName('../../evil.exe')).toBe('evil.jpg');
+    expect(sanitizeZipEntryName('C:\\Windows\\System32\\cmd.php')).toBe('cmd.jpg');
+  });
+
+  it('neutralizes Windows reserved device names', () => {
+    expect(sanitizeSegment('CON', 'safe')).toBe('safe');
+    expect(sanitizeSegment('nul', 'safe')).toBe('safe');
+    expect(sanitizeSegment('COM1', 'safe')).toBe('safe');
+    expect(sanitizeSegment('LPT9', 'safe')).toBe('safe');
+  });
+
+  it('enforces strict extension allowlist', () => {
+    expect(safeExtension('image/jpeg')).toBe('jpg');
+    expect(safeExtension('image/png')).toBe('png');
+    expect(safeExtension('video/mp4')).toBe('mp4');
+    expect(safeExtension('svg')).toBe('jpg'); // blocks SVG XSS
+    expect(safeExtension('html')).toBe('jpg');
+    expect(safeExtension('exe')).toBe('jpg');
+  });
+
+  it('builds consistent naming templates', () => {
+    expect(
+      buildMediaFilename({
+        username: 'ai.notes',
+        shortcode: 'DhNz0RCjU_K',
+        index: 2,
+        total: 10,
+        ext: 'jpg',
+        template: 'user_code_index',
+      }),
+    ).toBe('ai_notes_DhNz0RCjU_K_02.jpg');
+
+    expect(
+      buildMediaFilename({
+        username: 'ai_notes',
+        shortcode: 'DhNz0RCjU_K',
+        index: 1,
+        total: 1,
+        ext: 'mp4',
+        template: 'date_user_code_index',
+        dateIso: '2026-12-26T00:00:00Z',
+      }),
+    ).toBe('2026-12-26_ai_notes_DhNz0RCjU_K_01.mp4');
+  });
+});
+
+describe('CSV Formula Injection Defense (CWE-1236)', () => {
+  it('prefixes formula triggers with a single quote', () => {
+    expect(sanitizeCsvCell("=CMD|' /C calc'!A0")).toBe(`"'=CMD|' /C calc'!A0"`);
+    expect(sanitizeCsvCell('@SUM(1+1)')).toBe(`"'@SUM(1+1)"`);
+    expect(sanitizeCsvCell('+1+1')).toBe(`"'+1+1"`);
+    expect(sanitizeCsvCell('-2+3')).toBe(`"'-2+3"`);
+    expect(sanitizeCsvCell('   =evil()')).toBe(`"'   =evil()"`);
+  });
+
+  it('escapes quotes safely for normal captions', () => {
+    expect(sanitizeCsvCell('AI "notes" lesson 1')).toBe('"AI ""notes"" lesson 1"');
+  });
+});

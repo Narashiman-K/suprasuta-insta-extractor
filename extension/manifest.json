@@ -1,0 +1,34 @@
+{
+  "manifest_version": 3,
+  "name": "Suprasūtā Media Extractor",
+  "version": "1.0.0",
+  "description": "Collect clean Instagram post/reel links and save authorized visible media locally. Least-privilege Manifest V3 for Chrome, Edge & Brave.",
+  "icons": {
+    "16": "icons/AN_icon_16_dark.png",
+    "32": "icons/AN_icon_32_dark.png",
+    "64": "icons/AN_icon_64_dark.png",
+    "128": "icons/AN_icon_128_dark.png"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Suprasūtā Media Extractor",
+    "default_icon": {
+      "16": "icons/AN_icon_16_dark.png",
+      "32": "icons/AN_icon_32_dark.png",
+      "64": "icons/AN_icon_64_dark.png"
+    }
+  },
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "storage",
+    "downloads"
+  ],
+  "host_permissions": [
+    "https://www.instagram.com/*",
+    "https://instagram.com/*"
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+  }
+}

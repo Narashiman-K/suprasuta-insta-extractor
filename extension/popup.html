@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Suprasūtā Media Extractor</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <div class="ext-shell">
+      <header class="ext-header">
+        <img src="icons/AN_icon_64_dark.png" alt="Suprasūtā" class="ext-logo" />
+        <div>
+          <h1>Suprasūtā Extractor</h1>
+          <p class="ext-sub">Chrome · Edge · Brave · MV3</p>
+        </div>
+      </header>
+
+      <section class="ext-card hue-amber">
+        <h2>Active Instagram Tab</h2>
+        <p id="tab-status" class="ext-hint">Checking current tab…</p>
+        <div class="ext-actions">
+          <button id="btn-grab-media" type="button" class="btn btn-primary">Grab Post Media</button>
+          <button id="btn-collect-links" type="button" class="btn">Collect Page Links</button>
+        </div>
+      </section>
+
+      <div id="status-banner" class="ext-banner hidden" role="status"></div>
+
+      <section id="media-section" class="ext-card hue-teal hidden">
+        <div class="ext-row-between">
+          <h2 id="media-heading">Found Media</h2>
+          <button id="btn-download-all" type="button" class="btn btn-sm btn-primary">Download All</button>
+        </div>
+        <div id="media-list" class="ext-media-list"></div>
+      </section>
+
+      <section id="links-section" class="ext-card hue-rose hidden">
+        <div class="ext-row-between">
+          <h2 id="links-heading">Collected Links</h2>
+          <button id="btn-copy-links" type="button" class="btn btn-sm btn-primary">Copy Clean Links</button>
+        </div>
+        <textarea id="links-output" class="ext-textarea" readonly></textarea>
+      </section>
+
+      <details class="ext-card hue-violet">
+        <summary>Optional: Sync with Vercel Web App</summary>
+        <div class="ext-settings">
+          <label for="app-url">Web App URL (HTTPS)</label>
+          <input id="app-url" type="url" class="ext-input" placeholder="https://your-app.vercel.app" />
+          <label for="ext-token">24h Extension Token (from Vault tab)</label>
+          <input id="ext-token" type="password" class="ext-input" placeholder="Paste scoped token…" />
+          <div class="ext-actions">
+            <button id="btn-save-settings" type="button" class="btn btn-sm btn-primary">Save</button>
+            <button id="btn-open-webapp" type="button" class="btn btn-sm">Open Web App</button>
+            <button id="btn-clear-settings" type="button" class="btn btn-sm">Clear</button>
+          </div>
+        </div>
+      </details>
+
+      <footer class="ext-footer">
+        Zero eval · Zero tracking · Scoped strictly to instagram.com
+      </footer>
+    </div>
+    <script src="popup.js"></script>
+  </body>
+</html>

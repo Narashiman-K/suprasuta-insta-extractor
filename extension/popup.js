@@ -1,0 +1,429 @@
+// Suprasūtā Media Extractor — Manifest V3 Popup (Chrome, Edge, Brave)
+// Security design:
+// - Zero innerHTML, zero eval, zero inline scripts
+// - Strict HTTPS Instagram & Meta CDN host allowlists
+// - Filename sanitization before chrome.downloads.download()
+// - Least-privilege permissions (activeTab, scripting, storage, downloads)
+
+'use strict';
+
+const ALLOWED_IG_HOSTS = new Set(['instagram.com', 'www.instagram.com', 'm.instagram.com', 'instagr.am']);
+const PATH_RE = /^\/(?:[A-Za-z0-9._-]{1,32}\/)?(p|reel|reels|tv)\/([A-Za-z0-9_-]{5,32})(?:\/|$)/i;
+const ALLOWED_EXT = new Set(['jpg', 'jpeg', 'png', 'webp', 'mp4']);
+
+let currentMedia = [];
+let currentShortcode = 'post';
+
+function byId(id) {
+  return document.getElementById(id);
+}
+
+function showBanner(msg, isError = false) {
+  const el = byId('status-banner');
+  el.textContent = msg;
+  el.classList.toggle('error', isError);
+  el.classList.remove('hidden');
+}
+
+function isAllowedCdn(rawUrl) {
+  try {
+    const u = new URL(rawUrl);
+    if (u.protocol !== 'https:' || u.username || u.password) return false;
+    const h = u.hostname.toLowerCase();
+    return (
+      h === 'cdninstagram.com' ||
+      h.endsWith('.cdninstagram.com') ||
+      h === 'fbcdn.net' ||
+      h.endsWith('.fbcdn.net')
+    );
+  } catch {
+    return false;
+  }
+}
+
+function sanitizeFile(name, fallbackExt = 'jpg') {
+  const cleaned = String(name || 'media')
+    .replace(/[\u0000-\u001f\u007f]/g, '')
+    .replace(/\.\.+/g, '_')
+    .replace(/[^a-zA-Z0-9._-]/g, '_')
+    .slice(0, 80);
+  const dot = cleaned.lastIndexOf('.');
+  const stem = (dot > 0 ? cleaned.slice(0, dot) : cleaned).replace(/^[_.-]+|[_.-]+$/g, '') || 'media';
+  const extCandidate = (dot > 0 ? cleaned.slice(dot + 1) : fallbackExt).toLowerCase();
+  const ext = ALLOWED_EXT.has(extCandidate) ? (extCandidate === 'jpeg' ? 'jpg' : extCandidate) : fallbackExt;
+  return `suprasuta_${stem}.${ext}`;
+}
+
+function normalizeIgUrl(rawUrl) {
+  try {
+    const u = new URL(rawUrl);
+    if (u.protocol !== 'https:' || u.username || u.password) return null;
+    if (!ALLOWED_IG_HOSTS.has(u.hostname.toLowerCase())) return null;
+    const m = PATH_RE.exec(u.pathname);
+    if (!m) return null;
+    const kindRaw = m[1].toLowerCase();
+    const kind = kindRaw === 'reels' || kindRaw === 'reel' ? 'reel' : kindRaw === 'tv' ? 'tv' : 'p';
+    const shortcode = m[2];
+    return {
+      canonicalUrl: `https://www.instagram.com/${kind}/${shortcode}/`,
+      kind,
+      shortcode,
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function getActiveTab() {
+  const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+  return tabs[0] || null;
+}
+
+// Executed inside the active Instagram tab (read-only DOM inspection of already-loaded media)
+function pageGrabMedia() {
+  const results = [];
+  const seen = new Set();
+
+  function isCdn(url) {
+    try {
+      const u = new URL(url);
+      if (u.protocol !== 'https:') return false;
+      const h = u.hostname.toLowerCase();
+      if (h === 'static.cdninstagram.com' || h.startsWith('static.')) return false;
+      return (
+        h === 'cdninstagram.com' ||
+        h.endsWith('.cdninstagram.com') ||
+        h === 'fbcdn.net' ||
+        h.endsWith('.fbcdn.net')
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  function add(kind, url) {
+    if (!url || !isCdn(url)) return;
+    let key = url;
+    try {
+      const u = new URL(url);
+      key = `${kind}:${u.hostname}${u.pathname}`;
+    } catch {
+      // keep raw
+    }
+    if (seen.has(key)) return;
+    seen.add(key);
+    results.push({ kind, url });
+  }
+
+  // Scope primarily to <article> when viewing a post modal or post page
+  const root = document.querySelector('article') || document;
+
+  // Videos rendered directly in DOM
+  root.querySelectorAll('video').forEach((vid) => {
+    const src = vid.currentSrc || vid.getAttribute('src') || '';
+    if (src && !src.startsWith('blob:') && isCdn(src)) {
+      add('video', src);
+    }
+    vid.querySelectorAll('source').forEach((s) => {
+      const ss = s.getAttribute('src') || '';
+      if (ss && isCdn(ss)) add('video', ss);
+    });
+  });
+
+  // High-res post images (skip tiny avatars/icons)
+  root.querySelectorAll('img').forEach((img) => {
+    const w = img.naturalWidth || img.width || 0;
+    const h = img.naturalHeight || img.height || 0;
+    if (w < 200 || h < 200) return;
+    const alt = (img.getAttribute('alt') || '').toLowerCase();
+    if (alt.includes('profile picture')) return;
+
+    let bestUrl = img.currentSrc || img.src || '';
+    const srcset = img.getAttribute('srcset') || '';
+    if (srcset) {
+      const candidates = srcset
+        .split(',')
+        .map((part) => {
+          const [u, size] = part.trim().split(/\s+/);
+          const score = Number.parseInt((size || '0').replace(/\D/g, ''), 10) || 0;
+          return { u, score };
+        })
+        .filter((c) => c.u && isCdn(c.u))
+        .sort((a, b) => b.score - a.score);
+      if (candidates[0]) bestUrl = candidates[0].u;
+    }
+    add('image', bestUrl);
+  });
+
+  return {
+    items: results.slice(0, 30),
+    pageUrl: window.location.href,
+  };
+}
+
+// Executed inside the active Instagram tab (read-only link scan)
+function pageCollectLinks() {
+  const found = [];
+  const seen = new Set();
+  const re = /^\/(?:[A-Za-z0-9._-]{1,32}\/)?(p|reel|reels|tv)\/([A-Za-z0-9_-]{5,32})(?:\/|$)/i;
+
+  document.querySelectorAll('a[href]').forEach((a) => {
+    try {
+      const u = new URL(a.href, window.location.origin);
+      if (!u.hostname.toLowerCase().endsWith('instagram.com')) return;
+      const m = re.exec(u.pathname);
+      if (!m) return;
+      const kindRaw = m[1].toLowerCase();
+      const kind = kindRaw === 'reels' || kindRaw === 'reel' ? 'reel' : kindRaw === 'tv' ? 'tv' : 'p';
+      const code = m[2];
+      if (seen.has(code)) return;
+      seen.add(code);
+      found.push(`https://www.instagram.com/${kind}/${code}/`);
+    } catch {
+      // ignore invalid href
+    }
+  });
+  return found.slice(0, 150);
+}
+
+function renderMediaList(items) {
+  const section = byId('media-section');
+  const list = byId('media-list');
+  const heading = byId('media-heading');
+  list.replaceChildren();
+
+  if (!items.length) {
+    section.classList.add('hidden');
+    return;
+  }
+
+  heading.textContent = `Found ${items.length} media item(s)`;
+  items.forEach((item, idx) => {
+    const row = document.createElement('div');
+    row.className = 'ext-media-row';
+
+    if (item.kind === 'image') {
+      const img = document.createElement('img');
+      img.className = 'ext-media-thumb';
+      img.src = item.url;
+      img.alt = `Item ${idx + 1}`;
+      row.appendChild(img);
+    } else {
+      const badge = document.createElement('div');
+      badge.className = 'ext-media-thumb';
+      badge.textContent = 'VID';
+      badge.style.display = 'grid';
+      badge.style.placeItems = 'center';
+      badge.style.fontSize = '11px';
+      badge.style.fontWeight = '700';
+      badge.style.color = '#f0954a';
+      row.appendChild(badge);
+    }
+
+    const info = document.createElement('div');
+    info.className = 'ext-media-info';
+    const nameEl = document.createElement('div');
+    nameEl.className = 'ext-media-name';
+    nameEl.textContent = item.filename;
+    info.appendChild(nameEl);
+    row.appendChild(info);
+
+    const dlBtn = document.createElement('button');
+    dlBtn.type = 'button';
+    dlBtn.className = 'btn btn-sm';
+    dlBtn.textContent = 'Save';
+    dlBtn.addEventListener('click', () => triggerDownload(item));
+    row.appendChild(dlBtn);
+
+    list.appendChild(row);
+  });
+
+  section.classList.remove('hidden');
+}
+
+function triggerDownload(item) {
+  if (!isAllowedCdn(item.url)) {
+    showBanner('Blocked unexpected media host.', true);
+    return;
+  }
+  chrome.downloads.download(
+    {
+      url: item.url,
+      filename: item.filename,
+      saveAs: false,
+    },
+    () => {
+      if (chrome.runtime.lastError) {
+        showBanner('Download failed — try right-clicking the media on the page.', true);
+      } else {
+        showBanner(`Saved ${item.filename}`);
+      }
+    },
+  );
+}
+
+async function handleGrabMedia() {
+  const tab = await getActiveTab();
+  if (!tab || !tab.id || !tab.url || !tab.url.startsWith('https://')) {
+    showBanner('Open an Instagram post or reel tab first.', true);
+    return;
+  }
+
+  try {
+    const parsed = new URL(tab.url);
+    if (!ALLOWED_IG_HOSTS.has(parsed.hostname.toLowerCase())) {
+      showBanner('This extension only runs on instagram.com tabs.', true);
+      return;
+    }
+  } catch {
+    showBanner('Invalid tab URL.', true);
+    return;
+  }
+
+  const norm = normalizeIgUrl(tab.url);
+  currentShortcode = norm ? norm.shortcode : 'instagram_post';
+
+  try {
+    const execRes = await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      func: pageGrabMedia,
+    });
+    const payload = execRes[0]?.result;
+    const rawItems = (payload?.items || []).filter((i) => isAllowedCdn(i.url));
+    if (!rawItems.length) {
+      showBanner('No direct CDN images/videos found yet. For carousels, step through slides once so they load.', true);
+      currentMedia = [];
+      renderMediaList([]);
+      return;
+    }
+
+    currentMedia = rawItems.map((i, idx) => {
+      const ext = i.kind === 'video' ? 'mp4' : 'jpg';
+      const num = String(idx + 1).padStart(2, '0');
+      return {
+        kind: i.kind,
+        url: i.url,
+        filename: sanitizeFile(`${currentShortcode}_${num}.${ext}`, ext),
+      };
+    });
+    renderMediaList(currentMedia);
+    showBanner(`Found ${currentMedia.length} item(s). Ready to download!`);
+  } catch {
+    showBanner('Could not inspect this tab. Refresh Instagram and try again.', true);
+  }
+}
+
+async function handleCollectLinks() {
+  const tab = await getActiveTab();
+  if (!tab || !tab.id || !tab.url) {
+    showBanner('Open an Instagram tab first.', true);
+    return;
+  }
+
+  try {
+    const execRes = await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      func: pageCollectLinks,
+    });
+    const links = execRes[0]?.result || [];
+    if (!links.length) {
+      showBanner('No post/reel links found on this view.', true);
+      byId('links-section').classList.add('hidden');
+      return;
+    }
+    byId('links-heading').textContent = `Collected ${links.length} unique link(s)`;
+    byId('links-output').value = links.join('\n');
+    byId('links-section').classList.remove('hidden');
+    showBanner(`Collected ${links.length} clean Instagram URL(s) (tracking params stripped).`);
+  } catch {
+    showBanner('Only works on instagram.com tabs.', true);
+  }
+}
+
+async function init() {
+  const tab = await getActiveTab();
+  const statusEl = byId('tab-status');
+  if (tab && tab.url) {
+    const norm = normalizeIgUrl(tab.url);
+    if (norm) {
+      statusEl.textContent = `Detected /${norm.kind}/${norm.shortcode} (clean URL ready)`;
+    } else if (/instagram\.com/i.test(tab.url)) {
+      statusEl.textContent = 'On Instagram — click Collect Page Links or open a post.';
+    } else {
+      statusEl.textContent = 'Navigate to instagram.com to grab posts or reels.';
+    }
+  } else {
+    statusEl.textContent = 'No active tab detected.';
+  }
+
+  // Load saved optional web app origin (never stores user passwords)
+  chrome.storage.local.get(['suprasutaAppUrl', 'suprasutaExtToken'], (data) => {
+    if (typeof data.suprasutaAppUrl === 'string') byId('app-url').value = data.suprasutaAppUrl;
+    if (typeof data.suprasutaExtToken === 'string') byId('ext-token').value = data.suprasutaExtToken;
+  });
+
+  byId('btn-grab-media').addEventListener('click', handleGrabMedia);
+  byId('btn-collect-links').addEventListener('click', handleCollectLinks);
+  byId('btn-download-all').addEventListener('click', () => {
+    currentMedia.forEach((item, idx) => {
+      setTimeout(() => triggerDownload(item), idx * 250);
+    });
+  });
+
+  byId('btn-copy-links').addEventListener('click', async () => {
+    const txt = byId('links-output').value;
+    if (!txt) return;
+    try {
+      await navigator.clipboard.writeText(txt);
+      showBanner('Clean links copied! Paste into Suprasūtā Multi Links tab.');
+    } catch {
+      showBanner('Select and copy from the box manually.', true);
+    }
+  });
+
+  byId('btn-save-settings').addEventListener('click', () => {
+    const rawUrl = byId('app-url').value.trim();
+    const token = byId('ext-token').value.trim();
+    if (rawUrl) {
+      try {
+        const u = new URL(rawUrl);
+        if (u.protocol !== 'https:') {
+          showBanner('Web App URL must use HTTPS.', true);
+          return;
+        }
+      } catch {
+        showBanner('Invalid Web App URL.', true);
+        return;
+      }
+    }
+    chrome.storage.local.set({ suprasutaAppUrl: rawUrl, suprasutaExtToken: token }, () => {
+      showBanner('Extension settings saved locally.');
+    });
+  });
+
+  byId('btn-open-webapp').addEventListener('click', () => {
+    const rawUrl = byId('app-url').value.trim();
+    if (!rawUrl) {
+      showBanner('Enter your HTTPS Vercel Web App URL first.', true);
+      return;
+    }
+    try {
+      const u = new URL(rawUrl);
+      if (u.protocol === 'https:') {
+        chrome.tabs.create({ url: u.origin });
+      }
+    } catch {
+      showBanner('Invalid Web App URL.', true);
+    }
+  });
+
+  byId('btn-clear-settings').addEventListener('click', () => {
+    chrome.storage.local.remove(['suprasutaAppUrl', 'suprasutaExtToken'], () => {
+      byId('app-url').value = '';
+      byId('ext-token').value = '';
+      showBanner('Cleared saved extension settings.');
+    });
+  });
+}
+
+document.addEventListener('DOMContentLoaded', init);
