@@ -284,6 +284,7 @@ export async function clearAllBrowserData(): Promise<void> {
     localStorage.removeItem(PROFILE_CACHE_KEY);
     localStorage.removeItem(VAULT_FALLBACK_KEY);
     localStorage.removeItem('suprasuta_theme_v1');
+    localStorage.removeItem('suprasuta_disclaimer_accepted_v1');
     sessionStorage.clear();
   } catch {
     // ignore

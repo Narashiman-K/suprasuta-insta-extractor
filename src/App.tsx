@@ -18,11 +18,13 @@ import {
   Trash2,
 } from 'lucide-react';
 import { AdminPanel } from './components/AdminPanel';
+import { DisclaimerGate } from './components/DisclaimerGate';
 import { LoginView } from './components/LoginView';
 import { PostPreviewCard } from './components/PostPreviewCard';
 import { VaultSecurityView } from './components/VaultSecurityView';
 import { YouTubeHelperCard } from './components/YouTubeHelperCard';
 import { apiExtractPost, apiFetchMe, apiLogout } from './lib/api';
+import { PERSONAL_USE_NOTICE, hasAcceptedDisclaimer } from './lib/disclaimer';
 import { parseDirectMediaUrl } from './lib/directMedia';
 import { buildMetadataCsv, downloadPostsAsZip, downloadTextFile, triggerUrlDownload } from './lib/export';
 import { buildYtDlpBatchCommands } from './lib/ytDlp';
@@ -68,6 +70,7 @@ function sleep(ms: number): Promise<void> {
 
 export function App() {
   const [theme, setTheme] = useState<'dark' | 'light'>(() => loadTheme());
+  const [disclaimerAccepted, setDisclaimerAccepted] = useState<boolean>(() => hasAcceptedDisclaimer());
   const [authLoading, setAuthLoading] = useState(true);
   const [authConfigured, setAuthConfigured] = useState(true);
   const [authCapabilities, setAuthCapabilities] = useState<AuthCapabilities | undefined>(undefined);
@@ -184,6 +187,7 @@ export function App() {
       setUser(null);
       setActiveTab('single');
       setTheme('dark');
+      setDisclaimerAccepted(false);
       setShowClearModal(false);
     } finally {
       setClearingCache(false);
@@ -408,6 +412,10 @@ export function App() {
   function handleExportBatchCsv() {
     if (completedPosts.length === 0) return;
     downloadTextFile(buildMetadataCsv(completedPosts), 'suprasuta_batch_metadata.csv', 'text/csv;charset=utf-8');
+  }
+
+  if (!disclaimerAccepted) {
+    return <DisclaimerGate onAccept={() => setDisclaimerAccepted(true)} />;
   }
 
   if (authLoading) {
@@ -1171,10 +1179,10 @@ export function App() {
 
         <footer className="footer">
           <p>
-            Suprasūtā Media Extractor <span className="mono">v20261226.6.1</span> · Personal AI-notes &amp; learning
-            archival utility · Strict SSRF, CSP, CSRF &amp; Zip-Slip defenses enabled · Use responsibly and respect
-            creator rights.
+            © 2026 Suprasūtā · Free for personal, non-commercial use only ·{' '}
+            <span className="mono">v20261226.7.0</span>
           </p>
+          <p className="footer-legal">{PERSONAL_USE_NOTICE}</p>
         </footer>
       </div>
     </div>

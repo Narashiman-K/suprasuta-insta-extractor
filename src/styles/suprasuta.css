@@ -899,6 +899,64 @@ a {
   width: min(29rem, 100%);
 }
 
+.agreement-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background:
+    radial-gradient(900px 420px at 50% -120px, color-mix(in oklab, var(--accent) 18%, transparent), transparent 72%),
+    var(--paper);
+  overflow-y: auto;
+}
+
+.agreement-card {
+  width: min(34rem, 100%);
+  padding: 1.65rem 1.7rem;
+}
+
+.agreement-head {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.agreement-head h1 {
+  font-size: 1.38rem;
+  color: var(--ink);
+}
+
+.agreement-mark {
+  width: 2.35rem;
+  height: 2.35rem;
+}
+
+.agreement-body {
+  font-size: 0.9rem;
+  line-height: 1.62;
+  color: var(--ink-soft);
+}
+
+.agreement-check {
+  background: var(--paper-deep);
+}
+
+.agreement-btn {
+  width: 100%;
+}
+
+.footer-legal {
+  margin-top: 0.45rem;
+  font-size: 0.72rem;
+  line-height: 1.5;
+  color: var(--ink-faint);
+  max-width: 66rem;
+  margin-left: auto;
+  margin-right: auto;
+}
+
 /* Stat Tiles */
 .stat-row {
   display: grid;

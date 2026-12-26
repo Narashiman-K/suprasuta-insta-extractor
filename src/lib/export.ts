@@ -1,6 +1,7 @@
 // Client-side ZIP bundling (Zip-Slip safe), CSV export (formula-injection safe), JSON metadata & direct download
 
 import JSZip from 'jszip';
+import { PERSONAL_USE_NOTICE } from './disclaimer';
 import type { ExtractedPost, VaultEntry } from './types';
 
 const ALLOWED_MEDIA_EXT = new Set(['jpg', 'jpeg', 'png', 'webp', 'mp4']);
@@ -209,17 +210,21 @@ export async function downloadPostsAsZip(
     }
 
     if (options.includeJson) {
-      const cleanMeta = posts.map((p) => ({
-        shortcode: p.shortcode,
-        username: p.username,
-        postKind: p.postKind,
-        canonicalUrl: p.canonicalUrl,
-        caption: p.caption,
-        timestamp: p.timestamp,
-        extractedAt: p.extractedAt,
-        mediaCount: p.mediaCount,
-        files: p.media.map((m) => ({ index: m.index, kind: m.kind, filename: safeFileName(m.filename) })),
-      }));
+      const cleanMeta = {
+        notice: PERSONAL_USE_NOTICE,
+        license: 'Free for personal, non-commercial use only',
+        posts: posts.map((p) => ({
+          shortcode: p.shortcode,
+          username: p.username,
+          postKind: p.postKind,
+          canonicalUrl: p.canonicalUrl,
+          caption: p.caption,
+          timestamp: p.timestamp,
+          extractedAt: p.extractedAt,
+          mediaCount: p.mediaCount,
+          files: p.media.map((m) => ({ index: m.index, kind: m.kind, filename: safeFileName(m.filename) })),
+        })),
+      };
       zip.file('metadata.json', JSON.stringify(cleanMeta, null, 2));
     }
 
