@@ -1,6 +1,12 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Archive, Download, ExternalLink, FileJson, Film, FolderDown, Image as ImageIcon } from 'lucide-react';
-import { buildSmartZipName, downloadPostsAsZip, downloadTextFile, slugifyCaptionTitle, triggerUrlDownload } from '../lib/export';
+import {
+  buildSmartZipName,
+  downloadPostsAsZip,
+  downloadTextFile,
+  slugifyCaptionTitle,
+  triggerUrlDownload,
+} from '../lib/export';
 import { platformLabel } from '../lib/urlNormalize';
 import type { ExtractedPost } from '../lib/types';
 
@@ -9,30 +15,52 @@ interface PostPreviewCardProps {
   hueClass?: string;
   folderName?: string;
   onSaveToFolder?: (post: ExtractedPost) => Promise<void>;
+  onWriteBlobToFolder?: (blob: Blob, filename: string) => Promise<void>;
 }
 
-export function PostPreviewCard({ post, hueClass = 'hue-teal', folderName, onSaveToFolder }: PostPreviewCardProps) {
+export function PostPreviewCard({
+  post,
+  hueClass = 'hue-teal',
+  folderName,
+  onSaveToFolder,
+  onWriteBlobToFolder,
+}: PostPreviewCardProps) {
   const [zipBusy, setZipBusy] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
+  const [customTitle, setCustomTitle] = useState(() => slugifyCaptionTitle(post.caption, 52));
+  const zipLockRef = useRef(false);
 
   async function handleDownloadZip() {
+    // Synchronous ref lock prevents double-clicks from spawning duplicate (1).zip downloads
+    if (zipLockRef.current) return;
+    zipLockRef.current = true;
     setZipBusy(true);
-    setStatusMsg('');
+    setStatusMsg('Bundling ZIP…');
     try {
+      const zipName = buildSmartZipName([post], customTitle);
       const res = await downloadPostsAsZip([post], {
-        zipName: buildSmartZipName([post]),
+        zipName,
+        customTitle,
         includeJson: true,
         includeCsv: false,
+        onWriteToFolder: onWriteBlobToFolder,
       });
-      setStatusMsg(
-        res.failed > 0
-          ? `ZIP saved (${res.filesAdded} files, ${res.failed} failed).`
-          : `ZIP saved with ${res.filesAdded} file(s) + metadata.json.`,
-      );
+      if (res.skippedDuplicate) {
+        setStatusMsg('ZIP download already in progress — skipped duplicate.');
+      } else if (res.savedToFolder && folderName) {
+        setStatusMsg(`Saved ${zipName} straight into "${folderName}" (${res.filesAdded} files + metadata.json).`);
+      } else {
+        setStatusMsg(
+          res.failed > 0
+            ? `ZIP saved: ${zipName} (${res.filesAdded} files, ${res.failed} failed).`
+            : `ZIP saved: ${zipName} (${res.filesAdded} files + metadata.json).`,
+        );
+      }
     } catch {
       setStatusMsg('Could not bundle ZIP. Try downloading items individually.');
     } finally {
       setZipBusy(false);
+      zipLockRef.current = false;
     }
   }
 
@@ -48,8 +76,8 @@ export function PostPreviewCard({ post, hueClass = 'hue-teal', folderName, onSav
       mediaCount: post.mediaCount,
       files: post.media.map((m) => ({ index: m.index, kind: m.kind, filename: m.filename })),
     };
-    const titleSlug = slugifyCaptionTitle(post.caption, 44);
-    const metaName = titleSlug ? `${titleSlug}_${post.shortcode}_metadata.json` : `${post.username}_${post.shortcode}_metadata.json`;
+    const titleSlug = slugifyCaptionTitle(customTitle || post.caption, 48);
+    const metaName = titleSlug ? `${titleSlug}_metadata.json` : `${post.username}_${post.shortcode}_metadata.json`;
     downloadTextFile(JSON.stringify(clean, null, 2), metaName, 'application/json');
   }
 
@@ -96,18 +124,27 @@ export function PostPreviewCard({ post, hueClass = 'hue-teal', folderName, onSav
         </div>
       )}
 
+      <div className="field">
+        <label htmlFor={`zip-title-${post.shortcode}`}>
+          ZIP &amp; file name title (auto-detected — edit anytime, e.g. Guardrails_in_Agentic_AI)
+        </label>
+        <input
+          id={`zip-title-${post.shortcode}`}
+          className="input mono"
+          type="text"
+          maxLength={64}
+          placeholder="Guardrails_in_Agentic_AI"
+          value={customTitle}
+          onChange={(e) => setCustomTitle(e.target.value)}
+        />
+      </div>
+
       <div className="media-grid">
         {post.media.map((item) => (
           <div key={`${post.shortcode}-${item.index}`} className="media-item">
             <div className="media-frame">
               {item.kind === 'video' ? (
-                <video
-                  src={item.previewUrl}
-                  poster={item.thumbnailUrl}
-                  controls
-                  playsInline
-                  preload="metadata"
-                />
+                <video src={item.previewUrl} poster={item.thumbnailUrl} controls playsInline preload="metadata" />
               ) : (
                 <img src={item.previewUrl} alt={`Item ${item.index} from @${post.username}`} loading="lazy" />
               )}
@@ -137,6 +174,8 @@ export function PostPreviewCard({ post, hueClass = 'hue-teal', folderName, onSav
               className="btn btn-sm btn-primary"
               disabled={zipBusy}
               onClick={async () => {
+                if (zipLockRef.current) return;
+                zipLockRef.current = true;
                 setZipBusy(true);
                 setStatusMsg('');
                 try {
@@ -146,13 +185,14 @@ export function PostPreviewCard({ post, hueClass = 'hue-teal', folderName, onSav
                   setStatusMsg('Could not save into folder. Check folder permission in Vault.');
                 } finally {
                   setZipBusy(false);
+                  zipLockRef.current = false;
                 }
               }}
             >
               <FolderDown size={14} /> Save to {folderName}
             </button>
           )}
-          <button type="button" className="btn btn-sm btn-rose" disabled={zipBusy} onClick={handleDownloadZip}>
+          <button type="button" className="btn btn-sm btn-rose" disabled={zipBusy} onClick={() => void handleDownloadZip()}>
             {zipBusy ? <span className="spinner" aria-hidden="true" /> : <Archive size={14} />}
             {zipBusy ? 'Bundling ZIP…' : 'Download All as ZIP'}
           </button>

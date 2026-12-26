@@ -42,10 +42,15 @@ describe('Filename Sanitization & Zip-Slip Defense', () => {
     expect(safeFileName('photo.jpg')).toBe('photo.jpg');
   });
 
-  it('generates readable content-based filenames from captions', () => {
+  it('generates readable underscore content-based filenames and skips CTA bait lines', () => {
     const caption = '1,234 likes, 56 comments - ai_notes on December 26, 2026: "Top 5 Free AI Agents to Build Apps in 2026 🚀 #ai #coding https://example.com"';
-    expect(slugifyCaptionTitle(caption, 48)).toBe('Top-5-Free-AI-Agents-to-Build-Apps-in-2026');
-    expect(clientSlugify(caption, 48)).toBe('Top-5-Free-AI-Agents-to-Build-Apps-in-2026');
+    expect(slugifyCaptionTitle(caption, 48)).toBe('Top_5_Free_AI_Agents_to_Build_Apps_in_2026');
+    expect(clientSlugify(caption, 48)).toBe('Top_5_Free_AI_Agents_to_Build_Apps_in_2026');
+
+    const ctaCaption = 'Want pdf? Comment "pdf" below 👇\nGuardrails in Agentic AI\n#ai #agents';
+    expect(slugifyCaptionTitle(ctaCaption, 48)).toBe('Guardrails_in_Agentic_AI');
+    expect(clientSlugify(ctaCaption, 48)).toBe('Guardrails_in_Agentic_AI');
+
     expect(
       buildMediaFilename({
         username: 'ai_notes',
@@ -56,7 +61,7 @@ describe('Filename Sanitization & Zip-Slip Defense', () => {
         ext: 'jpg',
         template: 'smart_title',
       }),
-    ).toBe('Top-5-Free-AI-Agents-to-Build-Apps-in-2026_01.jpg');
+    ).toBe('Top_5_Free_AI_Agents_to_Build_Apps_in_2026_01.jpg');
 
     expect(
       buildMediaFilename({
@@ -70,7 +75,7 @@ describe('Filename Sanitization & Zip-Slip Defense', () => {
       }),
     ).toBe('ai_notes_DhNz0RCjU_K_01.mp4');
 
-    expect(slugifyCaptionTitle('<script>alert(1)</script> Prompt Engineering Guide')).toBe('Prompt-Engineering-Guide');
+    expect(slugifyCaptionTitle('<script>alert(1)</script> Prompt Engineering Guide')).toBe('Prompt_Engineering_Guide');
     expect(slugifyCaptionTitle('CON')).toBe('');
   });
 

@@ -67,7 +67,7 @@ describe('Facebook HTML Video Parser', () => {
     expect(parsed?.media).toHaveLength(1);
     expect(parsed?.media[0]?.kind).toBe('video');
     expect(parsed?.media[0]?.url).toContain('fbcdn.net');
-    expect(parsed?.media[0]?.filename).toBe('How-Transformers-Work-in-60-Seconds_01.mp4');
+    expect(parsed?.media[0]?.filename).toBe('How_Transformers_Work_in_60_Seconds_01.mp4');
   });
 
   it('keeps static.cdninstagram.com rejected by CDN check inside Facebook parser', () => {

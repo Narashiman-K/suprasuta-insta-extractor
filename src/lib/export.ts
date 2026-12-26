@@ -32,28 +32,34 @@ export function safeDownloadFileName(raw: string, fallbackExt = 'zip'): string {
   return sanitizeWithAllowlist(raw, ALLOWED_DOWNLOAD_EXT, fallbackExt);
 }
 
+const CTA_LINE_RE =
+  /\b(want\s+(?:this\s+|the\s+)?(?:pdf|notes?|guide|cheatsheet|cheat\s+sheet|template|link|prompt)|comment\b.{0,28}\b(below|pdf|link|guide|notes?|dm|free|ai|send|get|i\s+will)|dm\s+(?:me|us|for)|link\s+in\s+(?:bio|comments?)|follow\s+(?:me|us|for)|save\s+(?:this|for\s+later)|share\s+(?:this|with)|tag\s+a\s+friend|send\s+this\s+to|drop\s+(?:a|the)\b|type\s+["'\u201c]|tap\s+(?:the\s+)?link|swipe\s+(?:left|right|through)|read\s+(?:the\s+)?caption|check\s+(?:the\s+)?caption|like\s+and\s+(?:follow|share))\b/i;
+
 /**
- * Converts a caption into a readable, filesystem-safe filename slug.
+ * Converts a caption into a readable, filesystem-safe filename slug using underscores.
+ * Skips engagement-bait CTA lines ("Want pdf? Comment 'pdf' below").
  */
 export function slugifyCaptionTitle(caption: string | undefined | null, maxLen = 48): string {
   if (!caption || typeof caption !== 'string') return '';
-  let text = caption
-    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+  const cleanedFull = caption
+    .replace(/[\u0000-\u001f\u007f]/g, (ch) => (ch === '\n' || ch === '\r' ? '\n' : ' '))
     .replace(/^[\d,.\s]+likes?,\s*[\d,.\s]+comments?\s*-\s*[^:]{1,80}:\s*/i, '')
     .replace(/<script[\s\S]*?<\/script>/gi, ' ')
     .replace(/<style[\s\S]*?<\/style>/gi, ' ')
     .replace(/<[^>]*>/g, ' ')
     .replace(/https?:\/\/\S+/gi, ' ')
-    .replace(/[#@][a-zA-Z0-9._-]+/g, ' ')
-    .replace(/^["'\u201c\u201d\u2018\u2019]+|["'\u201c\u201d\u2018\u2019]+$/g, '');
+    .replace(/[#@][a-zA-Z0-9._-]+/g, ' ');
 
-  const lines = text
-    .split(/[\r\n|]+/)
-    .map((l) => l.trim())
-    .filter((l) => /[a-zA-Z0-9]{2,}/.test(l));
-  text = lines[0] ?? text;
+  const candidates = cleanedFull
+    .split(/[\r\n|]+|(?<=[.?!])\s+/)
+    .map((l) => l.replace(/^["'\u201c\u201d\u2018\u2019\s:;-]+|["'\u201c\u201d\u2018\u2019\s:;-]+$/g, '').trim())
+    .filter((l) => /[a-zA-Z]{2,}/.test(l));
 
-  const words = text
+  const nonCta = candidates.filter((line) => !CTA_LINE_RE.test(line));
+  const picked = nonCta[0] ?? candidates[0] ?? '';
+  if (!picked) return '';
+
+  const words = picked
     .replace(/[^a-zA-Z0-9]+/g, ' ')
     .trim()
     .split(/\s+/)
@@ -61,7 +67,7 @@ export function slugifyCaptionTitle(caption: string | undefined | null, maxLen =
 
   let slug = '';
   for (const word of words) {
-    const candidate = slug ? `${slug}-${word}` : word;
+    const candidate = slug ? `${slug}_${word}` : word;
     if (candidate.length > maxLen) {
       if (!slug) slug = word.slice(0, maxLen);
       break;
@@ -73,18 +79,23 @@ export function slugifyCaptionTitle(caption: string | undefined | null, maxLen =
   return slug;
 }
 
-export function buildSmartZipName(posts: ExtractedPost[]): string {
+export function buildSmartZipName(posts: ExtractedPost[], customTitle?: string): string {
   const datePart = new Date().toISOString().slice(0, 10);
+  if (customTitle && customTitle.trim()) {
+    const clean = slugifyCaptionTitle(customTitle, 64);
+    if (clean) return safeDownloadFileName(`${clean}.zip`, 'zip');
+  }
   if (posts.length === 1 && posts[0]) {
     const p = posts[0];
-    const title = slugifyCaptionTitle(p.caption, 44);
-    const stem = title ? `${title}_${p.shortcode}` : `${p.username}_${p.shortcode}`;
+    const title = slugifyCaptionTitle(p.caption, 48);
+    // Clean standalone title when found (e.g. Guardrails_in_Agentic_AI.zip)
+    const stem = title || `${p.username}_${p.shortcode}`;
     return safeDownloadFileName(`${stem}.zip`, 'zip');
   }
-  const firstTitle = slugifyCaptionTitle(posts[0]?.caption, 30);
+  const firstTitle = slugifyCaptionTitle(posts[0]?.caption, 32);
   const stem = firstTitle
-    ? `suprasuta_${posts.length}-posts_${firstTitle}_${datePart}`
-    : `suprasuta_${posts.length}-posts_${datePart}`;
+    ? `suprasuta_${posts.length}_posts_${firstTitle}_${datePart}`
+    : `suprasuta_${posts.length}_posts_${datePart}`;
   return safeDownloadFileName(`${stem}.zip`, 'zip');
 }
 
@@ -140,67 +151,105 @@ export function buildMetadataCsv(posts: Array<ExtractedPost | VaultEntry>): stri
   return [headers.join(','), ...rows].join('\r\n');
 }
 
+// Global in-flight + short cooldown guard prevents accidental double-ZIP downloads
+const recentZipDownloads = new Map<string, number>();
+const inFlightZipKeys = new Set<string>();
+const ZIP_COOLDOWN_MS = 3500;
+
 export async function downloadPostsAsZip(
   posts: ExtractedPost[],
   options: {
     zipName?: string;
+    customTitle?: string;
     includeJson?: boolean;
     includeCsv?: boolean;
     onProgress?: (done: number, total: number) => void;
+    onWriteToFolder?: (blob: Blob, filename: string) => Promise<void>;
   } = {},
-): Promise<{ filesAdded: number; failed: number }> {
-  const zip = new JSZip();
-  const allItems = posts.flatMap((post) => post.media.map((item) => ({ post, item })));
-  let done = 0;
-  let failed = 0;
-  const usedNames = new Set<string>();
+): Promise<{ filesAdded: number; failed: number; savedToFolder?: boolean; skippedDuplicate?: boolean }> {
+  const dedupeKey = posts.map((p) => `${p.platform ?? 'ig'}:${p.shortcode}`).sort().join('|');
+  const lastAt = recentZipDownloads.get(dedupeKey) ?? 0;
+  if (inFlightZipKeys.has(dedupeKey) || Date.now() - lastAt < ZIP_COOLDOWN_MS) {
+    return { filesAdded: 0, failed: 0, skippedDuplicate: true };
+  }
 
-  for (const { item } of allItems) {
-    try {
-      const res = await fetch(item.downloadUrl, { credentials: 'include' });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const blob = await res.blob();
+  inFlightZipKeys.add(dedupeKey);
+  try {
+    const zip = new JSZip();
+    const allItems = posts.flatMap((post) => post.media.map((item) => ({ post, item })));
+    const customSlug = options.customTitle ? slugifyCaptionTitle(options.customTitle, 64) : '';
+    let done = 0;
+    let failed = 0;
+    const usedNames = new Set<string>();
 
-      let entryName = safeFileName(item.filename);
-      if (usedNames.has(entryName)) {
-        const dot = entryName.lastIndexOf('.');
-        entryName = `${entryName.slice(0, dot)}_${done + 1}${entryName.slice(dot)}`;
+    for (const { post, item } of allItems) {
+      try {
+        const res = await fetch(item.downloadUrl, { credentials: 'include' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const blob = await res.blob();
+
+        let entryName = safeFileName(item.filename);
+        if (customSlug && posts.length === 1) {
+          const padWidth = Math.max(2, String(post.media.length).length);
+          const idx = String(item.index).padStart(padWidth, '0');
+          entryName = safeFileName(`${customSlug}_${idx}.${item.ext}`);
+        }
+        if (usedNames.has(entryName)) {
+          const dot = entryName.lastIndexOf('.');
+          entryName = `${entryName.slice(0, dot)}_${done + 1}${entryName.slice(dot)}`;
+        }
+        usedNames.add(entryName);
+        zip.file(entryName, blob);
+      } catch {
+        failed += 1;
+      } finally {
+        done += 1;
+        options.onProgress?.(done, allItems.length);
       }
-      usedNames.add(entryName);
-      zip.file(entryName, blob);
-    } catch {
-      failed += 1;
-    } finally {
-      done += 1;
-      options.onProgress?.(done, allItems.length);
     }
+
+    if (options.includeJson) {
+      const cleanMeta = posts.map((p) => ({
+        shortcode: p.shortcode,
+        username: p.username,
+        postKind: p.postKind,
+        canonicalUrl: p.canonicalUrl,
+        caption: p.caption,
+        timestamp: p.timestamp,
+        extractedAt: p.extractedAt,
+        mediaCount: p.mediaCount,
+        files: p.media.map((m) => ({ index: m.index, kind: m.kind, filename: safeFileName(m.filename) })),
+      }));
+      zip.file('metadata.json', JSON.stringify(cleanMeta, null, 2));
+    }
+
+    if (options.includeCsv) {
+      zip.file('metadata.csv', buildMetadataCsv(posts));
+    }
+
+    const blob = await zip.generateAsync({ type: 'blob', mimeType: 'application/zip', compression: 'STORE' });
+    const rawZipName = options.zipName ?? buildSmartZipName(posts, options.customTitle);
+    const finalName = safeDownloadFileName(rawZipName, 'zip').replace(/\.[a-z0-9]+$/i, '') + '.zip';
+
+    let savedToFolder = false;
+    if (options.onWriteToFolder) {
+      try {
+        await options.onWriteToFolder(blob, finalName);
+        savedToFolder = true;
+      } catch {
+        savedToFolder = false;
+      }
+    }
+
+    if (!savedToFolder) {
+      triggerBlobDownload(blob, finalName, 'zip');
+    }
+
+    recentZipDownloads.set(dedupeKey, Date.now());
+    return { filesAdded: usedNames.size, failed, savedToFolder };
+  } finally {
+    inFlightZipKeys.delete(dedupeKey);
   }
-
-  if (options.includeJson) {
-    const cleanMeta = posts.map((p) => ({
-      shortcode: p.shortcode,
-      username: p.username,
-      postKind: p.postKind,
-      canonicalUrl: p.canonicalUrl,
-      caption: p.caption,
-      timestamp: p.timestamp,
-      extractedAt: p.extractedAt,
-      mediaCount: p.mediaCount,
-      files: p.media.map((m) => ({ index: m.index, kind: m.kind, filename: safeFileName(m.filename) })),
-    }));
-    zip.file('metadata.json', JSON.stringify(cleanMeta, null, 2));
-  }
-
-  if (options.includeCsv) {
-    zip.file('metadata.csv', buildMetadataCsv(posts));
-  }
-
-  const blob = await zip.generateAsync({ type: 'blob', mimeType: 'application/zip', compression: 'STORE' });
-  const rawZipName = options.zipName ?? buildSmartZipName(posts);
-  const finalName = safeDownloadFileName(rawZipName, 'zip').replace(/\.[a-z0-9]+$/i, '') + '.zip';
-  triggerBlobDownload(blob, finalName, 'zip');
-
-  return { filesAdded: usedNames.size, failed };
 }
 
 export function downloadTextFile(content: string, filename: string, mime: string): void {

@@ -99,7 +99,7 @@ describe('Bluesky, Reddit, Pinterest & Threads Parsers', () => {
     );
     expect(parsed?.media).toHaveLength(2);
     expect(parsed?.username).toBe('ai_notes');
-    expect(parsed?.media[0]?.filename).toBe('Visual-Guide-to-RAG-Systems_01.jpg');
+    expect(parsed?.media[0]?.filename).toBe('Visual_Guide_to_RAG_Systems_01.jpg');
   });
 
   it('parses Reddit multi-image gallery JSON cleanly', () => {
@@ -125,8 +125,8 @@ describe('Bluesky, Reddit, Pinterest & Threads Parsers', () => {
     ];
     const parsed = parseRedditJson(payload, '1abcde2', 'https://www.reddit.com/r/ai/comments/1abcde2/', 'smart_title');
     expect(parsed?.media).toHaveLength(2);
-    expect(parsed?.media[0]?.filename).toBe('LLM-Architecture-Diagrams-2026_01.png');
-    expect(parsed?.media[1]?.filename).toBe('LLM-Architecture-Diagrams-2026_02.jpg');
+    expect(parsed?.media[0]?.filename).toBe('LLM_Architecture_Diagrams_2026_01.png');
+    expect(parsed?.media[1]?.filename).toBe('LLM_Architecture_Diagrams_2026_02.jpg');
   });
 
   it('parses Pinterest video & Threads image HTML cleanly', () => {
@@ -137,7 +137,7 @@ describe('Bluesky, Reddit, Pinterest & Threads Parsers', () => {
     `;
     const pin = parsePinterestHtml(pinHtml, '123456789012345', 'https://www.pinterest.com/pin/123456789012345/', 'smart_title');
     expect(pin?.media[0]?.kind).toBe('video');
-    expect(pin?.media[0]?.filename).toBe('Neural-Networks-Visual-Explainer_01.mp4');
+    expect(pin?.media[0]?.filename).toBe('Neural_Networks_Visual_Explainer_01.mp4');
 
     const thHtml = `
       <meta property="og:description" content="AI Coding Workflow Tips" />
@@ -145,6 +145,6 @@ describe('Bluesky, Reddit, Pinterest & Threads Parsers', () => {
     `;
     const th = parseThreadsHtml(thHtml, 'DC9xyz12345', 'https://www.threads.net/@zuck/post/DC9xyz12345', 'zuck', 'smart_title');
     expect(th?.media[0]?.kind).toBe('image');
-    expect(th?.media[0]?.filename).toBe('AI-Coding-Workflow-Tips_01.jpg');
+    expect(th?.media[0]?.filename).toBe('AI_Coding_Workflow_Tips_01.jpg');
   });
 });

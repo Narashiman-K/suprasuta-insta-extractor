@@ -1,6 +1,6 @@
 {
   "name": "suprasuta-instagram-extractor",
-  "version": "20261226.6.0",
+  "version": "20261226.6.1",
   "private": true,
   "type": "module",
   "description": "Suprasūtā Media Studio — hardened Instagram post & reel extractor (React + Vite + Vercel Serverless + Chrome/Edge/Brave MV3 Extension)",

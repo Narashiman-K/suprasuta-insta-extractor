@@ -94,7 +94,7 @@ describe('X Syndication & LinkedIn HTML Parsers', () => {
     expect(parsed).not.toBeNull();
     expect(parsed?.media).toHaveLength(2);
     expect(parsed?.media[0]?.url).toBe('https://video.twimg.com/hd.mp4');
-    expect(parsed?.media[0]?.filename).toBe('Building-Autonomous-AI-Agents-in-TypeScript_01.mp4');
+    expect(parsed?.media[0]?.filename).toBe('Building_Autonomous_AI_Agents_in_TypeScript_01.mp4');
     expect(parsed?.media[1]?.url).toContain('name=large');
   });
 
@@ -109,7 +109,7 @@ describe('X Syndication & LinkedIn HTML Parsers', () => {
     const parsed = parseLinkedInHtml(html, '7288888888888888888', 'post', 'https://www.linkedin.com/feed/update/urn:li:activity:7288888888888888888/', 'smart_title');
     expect(parsed).not.toBeNull();
     expect(parsed?.username).toBe('Ada_Lovelace');
-    expect(parsed?.media[0]?.filename).toBe('Complete-Prompt-Engineering-Cheat-Sheet-for-2026_01.jpg');
+    expect(parsed?.media[0]?.filename).toBe('Complete_Prompt_Engineering_Cheat_Sheet_for_2026_01.jpg');
 
     const placeholder = `<meta property="og:image" content="https://static.licdn.com/aero-v1/linkedin-bug.png" />`;
     expect(parseLinkedInHtml(placeholder, '12345', 'post', 'https://www.linkedin.com/posts/test')).toBeNull();

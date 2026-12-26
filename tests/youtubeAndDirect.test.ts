@@ -41,7 +41,7 @@ describe('YouTube Metadata & Thumbnail Support', () => {
       'smart_title',
     );
     expect(parsed?.media[0]?.kind).toBe('image');
-    expect(parsed?.media[0]?.filename).toBe('Transformers-Explained-Visually-in-15-Minutes_01.jpg');
+    expect(parsed?.media[0]?.filename).toBe('Transformers_Explained_Visually_in_15_Minutes_01.jpg');
 
     const spoofed = parseYouTubeOEmbedJson(
       {

@@ -16,33 +16,31 @@ export type NamingTemplate =
  * Strips OG boilerplate ("1,234 likes, 5 comments - user on ...:"), URLs, hashtags,
  * @mentions, HTML tags, emojis, and unsafe characters, truncating at a word boundary.
  */
+const CTA_LINE_RE =
+  /\b(want\s+(?:this\s+|the\s+)?(?:pdf|notes?|guide|cheatsheet|cheat\s+sheet|template|link|prompt)|comment\b.{0,28}\b(below|pdf|link|guide|notes?|dm|free|ai|send|get|i\s+will)|dm\s+(?:me|us|for)|link\s+in\s+(?:bio|comments?)|follow\s+(?:me|us|for)|save\s+(?:this|for\s+later)|share\s+(?:this|with)|tag\s+a\s+friend|send\s+this\s+to|drop\s+(?:a|the)\b|type\s+["'\u201c]|tap\s+(?:the\s+)?link|swipe\s+(?:left|right|through)|read\s+(?:the\s+)?caption|check\s+(?:the\s+)?caption|like\s+and\s+(?:follow|share))\b/i;
+
 export function slugifyCaptionTitle(caption: string | undefined | null, maxLen = 48): string {
   if (!caption || typeof caption !== 'string') return '';
 
-  let text = caption
-    .replace(/[\u0000-\u001f\u007f]/g, ' ')
-    // Strip common Instagram og:description header boilerplate
+  const cleanedFull = caption
+    .replace(/[\u0000-\u001f\u007f]/g, (ch) => (ch === '\n' || ch === '\r' ? '\n' : ' '))
     .replace(/^[\d,.\s]+likes?,\s*[\d,.\s]+comments?\s*-\s*[^:]{1,80}:\s*/i, '')
-    // Strip script/style blocks and remaining HTML tags (e.g. <script>alert(1)</script>)
     .replace(/<script[\s\S]*?<\/script>/gi, ' ')
     .replace(/<style[\s\S]*?<\/style>/gi, ' ')
     .replace(/<[^>]*>/g, ' ')
-    // Strip URLs
     .replace(/https?:\/\/\S+/gi, ' ')
-    // Strip hashtags and @mentions
-    .replace(/[#@][a-zA-Z0-9._-]+/g, ' ')
-    // Strip surrounding quotes
-    .replace(/^["'\u201c\u201d\u2018\u2019]+|["'\u201c\u201d\u2018\u2019]+$/g, '');
+    .replace(/[#@][a-zA-Z0-9._-]+/g, ' ');
 
-  // Keep only the first meaningful line / clause
-  const lines = text
-    .split(/[\r\n|]+/)
-    .map((l) => l.trim())
-    .filter((l) => /[a-zA-Z0-9]{2,}/.test(l));
-  text = lines[0] ?? text;
+  const candidates = cleanedFull
+    .split(/[\r\n|]+|(?<=[.?!])\s+/)
+    .map((l) => l.replace(/^["'\u201c\u201d\u2018\u2019\s:;-]+|["'\u201c\u201d\u2018\u2019\s:;-]+$/g, '').trim())
+    .filter((l) => /[a-zA-Z]{2,}/.test(l));
 
-  // Replace non-alphanumeric chars (including emojis & punctuation) with spaces
-  const words = text
+  const nonCta = candidates.filter((line) => !CTA_LINE_RE.test(line));
+  const picked = nonCta[0] ?? candidates[0] ?? '';
+  if (!picked) return '';
+
+  const words = picked
     .replace(/[^a-zA-Z0-9]+/g, ' ')
     .trim()
     .split(/\s+/)
@@ -52,7 +50,7 @@ export function slugifyCaptionTitle(caption: string | undefined | null, maxLen =
 
   let slug = '';
   for (const word of words) {
-    const candidate = slug ? `${slug}-${word}` : word;
+    const candidate = slug ? `${slug}_${word}` : word;
     if (candidate.length > maxLen) {
       if (!slug) slug = word.slice(0, maxLen);
       break;
