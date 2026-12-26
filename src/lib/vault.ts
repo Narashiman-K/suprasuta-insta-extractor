@@ -1,6 +1,8 @@
 // Local browser vault for extracted AI notes/video metadata & cross-session duplicate tracking
-// Never stores passwords, cookies, or signed media tokens.
+// Mirrors to BOTH IndexedDB (primary persistent store) and localStorage (instant sync fallback).
+// Never stores passwords, cookies, signed media tokens, or actual media file bytes.
 
+import { syncHistoryToIndexedDb } from './storageDb';
 import type { ExtractedPost, VaultEntry } from './types';
 
 const VAULT_KEY = 'suprasuta_media_vault_v1';
@@ -27,16 +29,20 @@ export function loadVault(): VaultEntry[] {
 }
 
 export function saveVault(entries: VaultEntry[]): void {
+  const trimmed = entries.slice(0, MAX_VAULT_ITEMS);
   try {
-    localStorage.setItem(VAULT_KEY, JSON.stringify(entries.slice(0, MAX_VAULT_ITEMS)));
+    localStorage.setItem(VAULT_KEY, JSON.stringify(trimmed));
   } catch {
     // Ignore quota errors gracefully
   }
+  void syncHistoryToIndexedDb(trimmed);
 }
 
-export function addPostToVault(current: VaultEntry[], post: ExtractedPost): VaultEntry[] {
+export function addPostToVault(current: VaultEntry[], post: ExtractedPost, folderName?: string): VaultEntry[] {
+  const platform = post.platform ?? (post.canonicalUrl.includes('facebook') || post.canonicalUrl.includes('fb.watch') ? 'facebook' : 'instagram');
   const entry: VaultEntry = {
     shortcode: post.shortcode,
+    platform,
     canonicalUrl: post.canonicalUrl,
     postKind: post.postKind,
     username: post.username,
@@ -44,10 +50,14 @@ export function addPostToVault(current: VaultEntry[], post: ExtractedPost): Vaul
     mediaCount: post.mediaCount,
     mediaKinds: post.media.map((m) => m.kind),
     filenames: post.media.map((m) => m.filename),
+    folderName,
     extractedAt: post.extractedAt,
     timestamp: post.timestamp,
   };
-  const next = [entry, ...current.filter((e) => e.shortcode !== post.shortcode)].slice(0, MAX_VAULT_ITEMS);
+  const next = [entry, ...current.filter((e) => !(e.shortcode === post.shortcode && (e.platform ?? 'instagram') === platform))].slice(
+    0,
+    MAX_VAULT_ITEMS,
+  );
   saveVault(next);
   return next;
 }
@@ -64,6 +74,7 @@ export function clearVault(): VaultEntry[] {
   } catch {
     // ignore
   }
+  void syncHistoryToIndexedDb([]);
   return [];
 }
 

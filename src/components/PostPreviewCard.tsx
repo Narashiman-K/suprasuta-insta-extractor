@@ -1,14 +1,16 @@
 import { useState } from 'react';
-import { Archive, Download, ExternalLink, FileJson, Film, Image as ImageIcon } from 'lucide-react';
+import { Archive, Download, ExternalLink, FileJson, Film, FolderDown, Image as ImageIcon } from 'lucide-react';
 import { buildSmartZipName, downloadPostsAsZip, downloadTextFile, slugifyCaptionTitle, triggerUrlDownload } from '../lib/export';
 import type { ExtractedPost } from '../lib/types';
 
 interface PostPreviewCardProps {
   post: ExtractedPost;
   hueClass?: string;
+  folderName?: string;
+  onSaveToFolder?: (post: ExtractedPost) => Promise<void>;
 }
 
-export function PostPreviewCard({ post, hueClass = 'hue-teal' }: PostPreviewCardProps) {
+export function PostPreviewCard({ post, hueClass = 'hue-teal', folderName, onSaveToFolder }: PostPreviewCardProps) {
   const [zipBusy, setZipBusy] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
 
@@ -66,6 +68,9 @@ export function PostPreviewCard({ post, hueClass = 'hue-teal' }: PostPreviewCard
           </h3>
         </div>
         <div className="row">
+          <span className={`chip ${post.platform === 'facebook' ? 'chip-info' : 'chip-warn'}`}>
+            {post.platform === 'facebook' ? 'Facebook' : 'Instagram'}
+          </span>
           {post.source && <span className="chip chip-info">{post.source}</span>}
           <a className="btn btn-sm" href={post.canonicalUrl} target="_blank" rel="noopener noreferrer">
             <ExternalLink size={14} /> Open post
@@ -115,6 +120,27 @@ export function PostPreviewCard({ post, hueClass = 'hue-teal' }: PostPreviewCard
 
       <div className="row-between">
         <div className="row">
+          {onSaveToFolder && folderName && (
+            <button
+              type="button"
+              className="btn btn-sm btn-primary"
+              disabled={zipBusy}
+              onClick={async () => {
+                setZipBusy(true);
+                setStatusMsg('');
+                try {
+                  await onSaveToFolder(post);
+                  setStatusMsg(`Saved straight into "${folderName}".`);
+                } catch {
+                  setStatusMsg('Could not save into folder. Check folder permission in Vault.');
+                } finally {
+                  setZipBusy(false);
+                }
+              }}
+            >
+              <FolderDown size={14} /> Save to {folderName}
+            </button>
+          )}
           <button type="button" className="btn btn-sm btn-rose" disabled={zipBusy} onClick={handleDownloadZip}>
             {zipBusy ? <span className="spinner" aria-hidden="true" /> : <Archive size={14} />}
             {zipBusy ? 'Bundling ZIP…' : 'Download All as ZIP'}

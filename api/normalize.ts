@@ -1,7 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { authenticateRequest } from './_lib/auth.js';
 import { applyCors, applySecurityHeaders, getJsonBody, isCsrfSafe } from './_lib/security.js';
-import { extractInstagramUrlsFromText } from './_lib/urlSafety.js';
+import { extractMediaUrlsFromText } from './_lib/urlSafety.js';
 
 export default function handler(req: VercelRequest, res: VercelResponse): void {
   applySecurityHeaders(res);
@@ -33,6 +33,6 @@ export default function handler(req: VercelRequest, res: VercelResponse): void {
   }
 
   const text = typeof body.data.text === 'string' ? body.data.text : '';
-  const result = extractInstagramUrlsFromText(text, 100);
+  const result = extractMediaUrlsFromText(text, 100);
   res.status(200).json({ ok: true, ...result });
 }

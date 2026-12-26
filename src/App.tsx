@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   Crown,
   Download,
+  Eraser,
   Layers,
   Link2,
   ListChecks,
@@ -21,7 +22,19 @@ import { LoginView } from './components/LoginView';
 import { PostPreviewCard } from './components/PostPreviewCard';
 import { VaultSecurityView } from './components/VaultSecurityView';
 import { apiExtractPost, apiFetchMe, apiLogout } from './lib/api';
-import { buildMetadataCsv, buildSmartZipName, downloadPostsAsZip, downloadTextFile, triggerUrlDownload } from './lib/export';
+import { buildMetadataCsv, downloadPostsAsZip, downloadTextFile, triggerUrlDownload } from './lib/export';
+import {
+  cacheUserProfile,
+  clearAllBrowserData,
+  clearCachedUserProfile,
+  forgetSavedFolder,
+  getSavedFolder,
+  loadHistoryFromIndexedDb,
+  pickAndSaveFolder,
+  requestFolderPermission,
+  saveBlobToFolder,
+  type SavedFolderRecord,
+} from './lib/storageDb';
 import type {
   ActionMode,
   ActiveTab,
@@ -58,8 +71,11 @@ export function App() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [activeTab, setActiveTab] = useState<ActiveTab>('single');
 
-  // Local vault (deduplicates across sessions)
+  // Local vault (deduplicates across sessions, mirrored in IndexedDB)
   const [vault, setVault] = useState<VaultEntry[]>(() => loadVault());
+  const [savedFolder, setSavedFolder] = useState<SavedFolderRecord | null>(null);
+  const [showClearModal, setShowClearModal] = useState(false);
+  const [clearingCache, setClearingCache] = useState(false);
 
   // Single link state
   const [singleUrl, setSingleUrl] = useState('');
@@ -86,7 +102,25 @@ export function App() {
     saveTheme(theme);
   }, [theme]);
 
-  // Verify auth session on load
+  // Hydrate IndexedDB history + saved folder handle (no files stored inside browser)
+  useEffect(() => {
+    let mounted = true;
+    loadHistoryFromIndexedDb()
+      .then((rows) => {
+        if (mounted && rows.length > 0) setVault(rows);
+      })
+      .catch(() => undefined);
+    getSavedFolder()
+      .then((rec) => {
+        if (mounted) setSavedFolder(rec);
+      })
+      .catch(() => undefined);
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  // Verify auth session on load (90-day HttpOnly cookie; caches only non-sensitive profile metadata)
   useEffect(() => {
     let mounted = true;
     apiFetchMe()
@@ -94,7 +128,13 @@ export function App() {
         if (!mounted) return;
         setAuthConfigured(state.configured);
         setAuthCapabilities(state.capabilities);
-        setUser(state.authenticated && state.user ? state.user : null);
+        if (state.authenticated && state.user) {
+          setUser(state.user);
+          cacheUserProfile(state.user);
+        } else {
+          setUser(null);
+          clearCachedUserProfile();
+        }
       })
       .finally(() => {
         if (mounted) setAuthLoading(false);
@@ -117,9 +157,61 @@ export function App() {
 
   async function handleLogout() {
     await apiLogout();
+    clearCachedUserProfile();
     setUser(null);
     setSingleResult(null);
     setActiveTab('single');
+  }
+
+  async function handleConfirmClearCacheAndSession() {
+    setClearingCache(true);
+    try {
+      await apiLogout();
+      await clearAllBrowserData();
+      setSavedFolder(null);
+      setVault([]);
+      setQueue([]);
+      setSingleResult(null);
+      setSingleUrl('');
+      setMultiText('');
+      setUser(null);
+      setActiveTab('single');
+      setTheme('dark');
+      setShowClearModal(false);
+    } finally {
+      setClearingCache(false);
+    }
+  }
+
+  async function handleChooseFolder() {
+    try {
+      const rec = await pickAndSaveFolder();
+      if (rec) setSavedFolder(rec);
+    } catch {
+      // User cancelled picker
+    }
+  }
+
+  async function handleReconnectFolder() {
+    if (!savedFolder) return;
+    const nextState = await requestFolderPermission(savedFolder.handle);
+    setSavedFolder((prev) => (prev ? { ...prev, permissionState: nextState } : null));
+  }
+
+  async function handleForgetFolder() {
+    await forgetSavedFolder();
+    setSavedFolder(null);
+  }
+
+  async function savePostDirectlyToFolder(post: ExtractedPost): Promise<boolean> {
+    if (!savedFolder || savedFolder.permissionState !== 'granted') return false;
+    for (const item of post.media) {
+      const res = await fetch(item.downloadUrl, { credentials: 'include' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const blob = await res.blob();
+      await saveBlobToFolder(savedFolder.handle, blob, item.filename);
+    }
+    return true;
   }
 
   async function handleSingleExtract() {
@@ -127,7 +219,7 @@ export function App() {
     setSingleResult(null);
     const norm = normalizeUrlClient(singleUrl);
     if (!norm.ok || !norm.data) {
-      setSingleError(norm.error ?? 'Invalid Instagram URL.');
+      setSingleError(norm.error ?? 'Invalid Instagram or Facebook URL.');
       return;
     }
 
@@ -139,17 +231,20 @@ export function App() {
         return;
       }
       setSingleResult(res.data);
-      setVault((prev) => addPostToVault(prev, res.data));
+      const folderLabel = savedFolder?.permissionState === 'granted' ? savedFolder.folderName : undefined;
+      setVault((prev) => addPostToVault(prev, res.data, folderLabel));
 
       if (singleMode === 'immediate') {
-        if (res.data.media.length === 1 && res.data.media[0]) {
-          triggerUrlDownload(res.data.media[0].downloadUrl, res.data.media[0].filename);
-        } else {
-          await downloadPostsAsZip([res.data], {
-            zipName: buildSmartZipName([res.data]),
-            includeJson: true,
-            includeCsv: false,
-          });
+        const savedToDir = await savePostDirectlyToFolder(res.data).catch(() => false);
+        if (!savedToDir) {
+          if (res.data.media.length === 1 && res.data.media[0]) {
+            triggerUrlDownload(res.data.media[0].downloadUrl, res.data.media[0].filename);
+          } else {
+            await downloadPostsAsZip([res.data], {
+              includeJson: true,
+              includeCsv: false,
+            });
+          }
         }
       }
     } catch {
@@ -162,13 +257,14 @@ export function App() {
   function handleSendMultiToBatch(autoStart = false) {
     if (multiParsed.unique.length === 0) return;
 
-    const existing = new Set(queue.map((q) => q.shortcode));
+    const existing = new Set(queue.map((q) => `${q.platform}:${q.shortcode}`));
     const additions: QueueItem[] = [];
     for (const u of multiParsed.unique) {
-      if (existing.has(u.shortcode)) continue;
+      if (existing.has(`${u.platform}:${u.shortcode}`)) continue;
       const alreadySaved = batchOptions.skipDuplicates && vaultShortcodes.has(u.shortcode);
       additions.push({
-        id: `${u.shortcode}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        id: `${u.platform}-${u.shortcode}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        platform: u.platform,
         canonicalUrl: u.canonicalUrl,
         shortcode: u.shortcode,
         kind: u.kind,
@@ -226,7 +322,8 @@ export function App() {
       if (res.ok) {
         working[i] = { ...item, status: 'done', result: res.data, error: undefined };
         newlyExtracted.push(res.data);
-        setVault((prev) => addPostToVault(prev, res.data));
+        const folderLabel = savedFolder?.permissionState === 'granted' ? savedFolder.folderName : undefined;
+        setVault((prev) => addPostToVault(prev, res.data, folderLabel));
       } else {
         working[i] = { ...item, status: 'error', error: res.error };
       }
@@ -243,11 +340,19 @@ export function App() {
     if (!cancelBatchRef.current) {
       setBatchStatus(`Finished! ${newlyExtracted.length} post(s) extracted in this run.`);
       if ((batchOptions.autoZipOnComplete || batchOptions.actionMode === 'immediate') && newlyExtracted.length > 0) {
-        setZipBusy(true);
-        await downloadPostsAsZip(newlyExtracted, {
-          includeJson: batchOptions.includeMetadataJson,
-          includeCsv: batchOptions.includeMetadataCsv,
-        }).finally(() => setZipBusy(false));
+        if (savedFolder?.permissionState === 'granted' && batchOptions.actionMode === 'immediate') {
+          setBatchStatus(`Saving ${newlyExtracted.length} post(s) directly to "${savedFolder.folderName}"…`);
+          for (const p of newlyExtracted) {
+            await savePostDirectlyToFolder(p).catch(() => undefined);
+          }
+          setBatchStatus(`Saved ${newlyExtracted.length} post(s) directly to "${savedFolder.folderName}".`);
+        } else {
+          setZipBusy(true);
+          await downloadPostsAsZip(newlyExtracted, {
+            includeJson: batchOptions.includeMetadataJson,
+            includeCsv: batchOptions.includeMetadataCsv,
+          }).finally(() => setZipBusy(false));
+        }
       }
     }
   }
@@ -304,7 +409,14 @@ export function App() {
             {theme === 'dark' ? 'Light' : 'Dark'}
           </button>
         </div>
-        <LoginView configured={authConfigured} capabilities={authCapabilities} onSuccess={setUser} />
+        <LoginView
+          configured={authConfigured}
+          capabilities={authCapabilities}
+          onSuccess={(loggedInUser) => {
+            cacheUserProfile(loggedInUser);
+            setUser(loggedInUser);
+          }}
+        />
       </main>
     );
   }
@@ -319,7 +431,7 @@ export function App() {
             <img src="/icons/AN_icon_128_dark.png" alt="Suprasūtā logo" className="brand-mark" />
             <div>
               <h1 className="brand-title">Suprasūtā Media Extractor</h1>
-              <p className="brand-tagline">AI notes, carousels &amp; learning reels — extracted securely.</p>
+              <p className="brand-tagline">Instagram &amp; Facebook — AI notes, carousels &amp; learning videos.</p>
             </div>
           </div>
 
@@ -345,6 +457,14 @@ export function App() {
             >
               {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
               {theme === 'dark' ? 'Light' : 'Dark'}
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-danger"
+              onClick={() => setShowClearModal(true)}
+              aria-label="Clear cache and session"
+            >
+              <Eraser size={15} /> Clear Cache &amp; Session
             </button>
             <button type="button" className="btn btn-sm" onClick={handleLogout}>
               <LogOut size={15} /> Sign out
@@ -432,12 +552,12 @@ export function App() {
 
               <div className="stack">
                 <div className="field">
-                  <label htmlFor="single-url-input">Post or Reel URL</label>
+                  <label htmlFor="single-url-input">Instagram or Facebook URL</label>
                   <input
                     id="single-url-input"
                     className="input mono"
                     type="url"
-                    placeholder="https://www.instagram.com/p/... or /reel/..."
+                    placeholder="https://www.instagram.com/p/... or https://www.facebook.com/reel/..."
                     value={singleUrl}
                     onChange={(e) => setSingleUrl(e.target.value)}
                     onKeyDown={(e) => {
@@ -448,6 +568,9 @@ export function App() {
 
                 {singlePreviewNorm?.ok && singlePreviewNorm.data && (
                   <div className="row">
+                    <span className={`chip ${singlePreviewNorm.data.platform === 'facebook' ? 'chip-info' : 'chip-warn'}`}>
+                      {singlePreviewNorm.data.platform === 'facebook' ? 'FB' : 'IG'}
+                    </span>
                     <span className="chip chip-ok">
                       <CheckCircle2 size={12} /> Valid /{singlePreviewNorm.data.kind}/{singlePreviewNorm.data.shortcode}
                     </span>
@@ -505,7 +628,20 @@ export function App() {
               </div>
             </section>
 
-            {singleResult && <PostPreviewCard post={singleResult} hueClass="hue-teal" />}
+            {singleResult && (
+              <PostPreviewCard
+                post={singleResult}
+                hueClass="hue-teal"
+                folderName={savedFolder?.permissionState === 'granted' ? savedFolder.folderName : undefined}
+                onSaveToFolder={
+                  savedFolder?.permissionState === 'granted'
+                    ? async (p) => {
+                        await savePostDirectlyToFolder(p);
+                      }
+                    : undefined
+                }
+              />
+            )}
           </main>
         )}
 
@@ -516,7 +652,7 @@ export function App() {
               <div className="card-header">
                 <div>
                   <span className="card-kicker">Bulk Paste &amp; Cleanup</span>
-                  <h2>Paste multiple Instagram links</h2>
+                  <h2>Paste multiple Instagram &amp; Facebook links</h2>
                 </div>
                 <span className="chip chip-warn">Auto-strips tracking params</span>
               </div>
@@ -524,12 +660,12 @@ export function App() {
               <div className="stack">
                 <div className="field">
                   <label htmlFor="multi-url-input">
-                    One per line or pasted directly from notes/WhatsApp (max 100 unique posts per paste)
+                    One per line or pasted directly from notes/WhatsApp (max 100 unique links per paste)
                   </label>
                   <textarea
                     id="multi-url-input"
                     className="textarea"
-                    placeholder={`https://www.instagram.com/p/...\nhttps://www.instagram.com/reel/...\n(Duplicates & tracking tags like utm_source/dmpr are cleaned automatically)`}
+                    placeholder={`https://www.instagram.com/p/...\nhttps://www.instagram.com/reel/...\nhttps://www.facebook.com/reel/...\nhttps://fb.watch/...\n(Duplicates & tracking tags are cleaned automatically)`}
                     value={multiText}
                     onChange={(e) => setMultiText(e.target.value)}
                   />
@@ -818,9 +954,17 @@ export function App() {
 
             {completedPosts.map((post, idx) => (
               <PostPreviewCard
-                key={post.shortcode}
+                key={`${post.platform ?? 'instagram'}:${post.shortcode}`}
                 post={post}
                 hueClass={idx % 3 === 0 ? 'hue-teal' : idx % 3 === 1 ? 'hue-gold' : 'hue-coral'}
+                folderName={savedFolder?.permissionState === 'granted' ? savedFolder.folderName : undefined}
+                onSaveToFolder={
+                  savedFolder?.permissionState === 'granted'
+                    ? async (p) => {
+                        await savePostDirectlyToFolder(p);
+                      }
+                    : undefined
+                }
               />
             ))}
           </main>
@@ -830,6 +974,10 @@ export function App() {
         {activeTab === 'vault' && (
           <VaultSecurityView
             vault={vault}
+            savedFolder={savedFolder}
+            onChooseFolder={handleChooseFolder}
+            onReconnectFolder={handleReconnectFolder}
+            onForgetFolder={handleForgetFolder}
             onRemove={(code) => setVault((prev) => removeFromVault(prev, code))}
             onClear={() => setVault(clearVault())}
           />
@@ -837,6 +985,42 @@ export function App() {
 
         {/* TAB 5: ADMIN CONSOLE (Admins only) */}
         {activeTab === 'admin' && user.role === 'admin' && <AdminPanel />}
+
+        {showClearModal && (
+          <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="clear-modal-title">
+            <div className="card hue-rose modal-card stack">
+              <div className="card-header">
+                <h3 id="clear-modal-title">Clear Cache &amp; Session?</h3>
+              </div>
+              <p className="soft">
+                This will wipe your browser&apos;s IndexedDB history, saved folder handle &amp; permission,
+                localStorage/sessionStorage cache, Service Worker cache, and sign out your 90-day session cookie.
+              </p>
+              <div className="banner banner-ok">
+                Files already downloaded to your computer/phone folder are <strong>NOT</strong> deleted.
+              </div>
+              <div className="row-between">
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={clearingCache}
+                  onClick={() => setShowClearModal(false)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-rose"
+                  disabled={clearingCache}
+                  onClick={() => void handleConfirmClearCacheAndSession()}
+                >
+                  {clearingCache ? <span className="spinner" aria-hidden="true" /> : <Eraser size={14} />}
+                  {clearingCache ? 'Clearing…' : 'Yes, Clear Everything'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         <footer className="footer">
           <p>

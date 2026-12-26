@@ -874,6 +874,31 @@ a {
   min-width: 0;
 }
 
+.folder-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  color: var(--ink-soft);
+  font-size: 0.8rem;
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgb(6 8 12 / 72%);
+  backdrop-filter: blur(8px);
+}
+
+.modal-card {
+  width: min(29rem, 100%);
+}
+
 /* Stat Tiles */
 .stat-row {
   display: grid;

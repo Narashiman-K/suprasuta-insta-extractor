@@ -6,7 +6,8 @@ export type NamingTemplate =
   | 'code_index'
   | 'date_user_code_index';
 export type ActionMode = 'preview' | 'immediate';
-export type InstagramPostKind = 'p' | 'reel' | 'tv';
+export type MediaPlatform = 'instagram' | 'facebook';
+export type InstagramPostKind = 'p' | 'reel' | 'tv' | 'video' | 'watch' | 'share';
 export type ActiveTab = 'single' | 'multi' | 'batch' | 'vault' | 'admin';
 export type UserRole = 'admin' | 'member';
 export type AuthProvider = 'password' | 'email' | 'google' | 'microsoft';
@@ -42,6 +43,7 @@ export interface AdminSnapshot {
 }
 
 export interface NormalizedUrl {
+  platform: MediaPlatform;
   original: string;
   canonicalUrl: string;
   shortcode: string;
@@ -64,6 +66,7 @@ export interface ExtractedMediaItem {
 export interface ExtractedPost {
   ok: true;
   status: 'ok';
+  platform?: MediaPlatform;
   canonicalUrl: string;
   shortcode: string;
   postKind: InstagramPostKind;
@@ -78,6 +81,7 @@ export interface ExtractedPost {
 
 export interface VaultEntry {
   shortcode: string;
+  platform?: MediaPlatform;
   canonicalUrl: string;
   postKind: InstagramPostKind;
   username: string;
@@ -85,6 +89,7 @@ export interface VaultEntry {
   mediaCount: number;
   mediaKinds: Array<'image' | 'video'>;
   filenames: string[];
+  folderName?: string;
   extractedAt: string;
   timestamp?: string;
 }
@@ -101,6 +106,7 @@ export interface BatchOptions {
 
 export interface QueueItem {
   id: string;
+  platform: MediaPlatform;
   canonicalUrl: string;
   shortcode: string;
   kind: InstagramPostKind;

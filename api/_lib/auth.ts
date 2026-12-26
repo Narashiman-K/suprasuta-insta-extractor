@@ -9,7 +9,7 @@ import type { VercelRequest } from '@vercel/node';
 
 export const SESSION_COOKIE_NAME = 'suprasuta_session';
 export const OAUTH_STATE_COOKIE_NAME = 'suprasuta_oauth_state';
-export const SESSION_TTL_SECONDS = 60 * 60 * 24; // 24 hours
+export const SESSION_TTL_SECONDS = 60 * 60 * 24 * 90; // 90 days ("Keep me signed in")
 export const EXTENSION_TOKEN_TTL_SECONDS = 60 * 60 * 24; // 24 hours
 export const DEFAULT_ADMIN_EMAIL = 'naraforapps@gmail.com';
 

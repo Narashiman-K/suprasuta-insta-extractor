@@ -7,8 +7,19 @@
 
 'use strict';
 
-const ALLOWED_IG_HOSTS = new Set(['instagram.com', 'www.instagram.com', 'm.instagram.com', 'instagr.am']);
-const PATH_RE = /^\/(?:[A-Za-z0-9._-]{1,32}\/)?(p|reel|reels|tv)\/([A-Za-z0-9_-]{5,32})(?:\/|$)/i;
+const ALLOWED_HOSTS = new Set([
+  'instagram.com',
+  'www.instagram.com',
+  'm.instagram.com',
+  'instagr.am',
+  'facebook.com',
+  'www.facebook.com',
+  'm.facebook.com',
+  'web.facebook.com',
+]);
+const IG_PATH_RE = /^\/(?:[A-Za-z0-9._-]{1,32}\/)?(p|reel|reels|tv)\/([A-Za-z0-9_-]{5,32})(?:\/|$)/i;
+const FB_REEL_RE = /^\/reel\/([A-Za-z0-9_-]{5,40})(?:\/|$)/i;
+const FB_VID_RE = /^\/(?:[A-Za-z0-9._-]{1,64}\/)?videos\/(?:[A-Za-z0-9._-]{1,64}\/)?(\d{5,32})(?:\/|$)/i;
 const ALLOWED_EXT = new Set(['jpg', 'jpeg', 'png', 'webp', 'mp4']);
 
 let currentMedia = [];
@@ -58,17 +69,53 @@ function normalizeIgUrl(rawUrl) {
   try {
     const u = new URL(rawUrl);
     if (u.protocol !== 'https:' || u.username || u.password) return null;
-    if (!ALLOWED_IG_HOSTS.has(u.hostname.toLowerCase())) return null;
-    const m = PATH_RE.exec(u.pathname);
-    if (!m) return null;
-    const kindRaw = m[1].toLowerCase();
-    const kind = kindRaw === 'reels' || kindRaw === 'reel' ? 'reel' : kindRaw === 'tv' ? 'tv' : 'p';
-    const shortcode = m[2];
-    return {
-      canonicalUrl: `https://www.instagram.com/${kind}/${shortcode}/`,
-      kind,
-      shortcode,
-    };
+    const h = u.hostname.toLowerCase();
+    if (!ALLOWED_HOSTS.has(h)) return null;
+    if (h.includes('instagram.com') || h.includes('instagr.am')) {
+      const m = IG_PATH_RE.exec(u.pathname);
+      if (!m) return null;
+      const kindRaw = m[1].toLowerCase();
+      const kind = kindRaw === 'reels' || kindRaw === 'reel' ? 'reel' : kindRaw === 'tv' ? 'tv' : 'p';
+      const shortcode = m[2];
+      return {
+        platform: 'IG',
+        canonicalUrl: `https://www.instagram.com/${kind}/${shortcode}/`,
+        kind,
+        shortcode,
+      };
+    }
+    if (h.includes('facebook.com')) {
+      if (/^\/watch\/?$/i.test(u.pathname)) {
+        const vid = u.searchParams.get('v') || '';
+        if (/^\d{5,32}$/.test(vid)) {
+          return {
+            platform: 'FB',
+            canonicalUrl: `https://www.facebook.com/watch/?v=${vid}`,
+            kind: 'watch',
+            shortcode: vid,
+          };
+        }
+      }
+      const rm = FB_REEL_RE.exec(u.pathname);
+      if (rm) {
+        return {
+          platform: 'FB',
+          canonicalUrl: `https://www.facebook.com/reel/${rm[1]}/`,
+          kind: 'reel',
+          shortcode: rm[1],
+        };
+      }
+      const vm = FB_VID_RE.exec(u.pathname);
+      if (vm) {
+        return {
+          platform: 'FB',
+          canonicalUrl: `https://www.facebook.com/watch/?v=${vm[1]}`,
+          kind: 'video',
+          shortcode: vm[1],
+        };
+      }
+    }
+    return null;
   } catch {
     return null;
   }
@@ -173,24 +220,49 @@ function pageGrabMedia() {
   };
 }
 
-// Executed inside the active Instagram tab (read-only link scan)
+// Executed inside the active Instagram or Facebook tab (read-only link scan)
 function pageCollectLinks() {
   const found = [];
   const seen = new Set();
-  const re = /^\/(?:[A-Za-z0-9._-]{1,32}\/)?(p|reel|reels|tv)\/([A-Za-z0-9_-]{5,32})(?:\/|$)/i;
+  const igRe = /^\/(?:[A-Za-z0-9._-]{1,32}\/)?(p|reel|reels|tv)\/([A-Za-z0-9_-]{5,32})(?:\/|$)/i;
+  const fbReelRe = /^\/reel\/([A-Za-z0-9_-]{5,40})(?:\/|$)/i;
+  const fbVidRe = /^\/(?:[A-Za-z0-9._-]{1,64}\/)?videos\/(?:[A-Za-z0-9._-]{1,64}\/)?(\d{5,32})(?:\/|$)/i;
 
   document.querySelectorAll('a[href]').forEach((a) => {
     try {
       const u = new URL(a.href, window.location.origin);
-      if (!u.hostname.toLowerCase().endsWith('instagram.com')) return;
-      const m = re.exec(u.pathname);
-      if (!m) return;
-      const kindRaw = m[1].toLowerCase();
-      const kind = kindRaw === 'reels' || kindRaw === 'reel' ? 'reel' : kindRaw === 'tv' ? 'tv' : 'p';
-      const code = m[2];
-      if (seen.has(code)) return;
-      seen.add(code);
-      found.push(`https://www.instagram.com/${kind}/${code}/`);
+      const h = u.hostname.toLowerCase();
+      if (h.endsWith('instagram.com')) {
+        const m = igRe.exec(u.pathname);
+        if (!m) return;
+        const kindRaw = m[1].toLowerCase();
+        const kind = kindRaw === 'reels' || kindRaw === 'reel' ? 'reel' : kindRaw === 'tv' ? 'tv' : 'p';
+        const code = m[2];
+        const key = `ig:${code}`;
+        if (seen.has(key)) return;
+        seen.add(key);
+        found.push(`https://www.instagram.com/${kind}/${code}/`);
+      } else if (h.endsWith('facebook.com')) {
+        if (/^\/watch\/?$/i.test(u.pathname)) {
+          const vid = u.searchParams.get('v') || '';
+          if (/^\d{5,32}$/.test(vid) && !seen.has(`fb:${vid}`)) {
+            seen.add(`fb:${vid}`);
+            found.push(`https://www.facebook.com/watch/?v=${vid}`);
+          }
+          return;
+        }
+        const rm = fbReelRe.exec(u.pathname);
+        if (rm && !seen.has(`fb:${rm[1]}`)) {
+          seen.add(`fb:${rm[1]}`);
+          found.push(`https://www.facebook.com/reel/${rm[1]}/`);
+          return;
+        }
+        const vm = fbVidRe.exec(u.pathname);
+        if (vm && !seen.has(`fb:${vm[1]}`)) {
+          seen.add(`fb:${vm[1]}`);
+          found.push(`https://www.facebook.com/watch/?v=${vm[1]}`);
+        }
+      }
     } catch {
       // ignore invalid href
     }
@@ -283,8 +355,8 @@ async function handleGrabMedia() {
 
   try {
     const parsed = new URL(tab.url);
-    if (!ALLOWED_IG_HOSTS.has(parsed.hostname.toLowerCase())) {
-      showBanner('This extension only runs on instagram.com tabs.', true);
+    if (!ALLOWED_HOSTS.has(parsed.hostname.toLowerCase())) {
+      showBanner('This extension only runs on instagram.com and facebook.com tabs.', true);
       return;
     }
   } catch {
@@ -371,11 +443,11 @@ async function init() {
   if (tab && tab.url) {
     const norm = normalizeIgUrl(tab.url);
     if (norm) {
-      statusEl.textContent = `Detected /${norm.kind}/${norm.shortcode} (clean URL ready)`;
-    } else if (/instagram\.com/i.test(tab.url)) {
-      statusEl.textContent = 'On Instagram — click Collect Page Links or open a post.';
+      statusEl.textContent = `Detected [${norm.platform}] /${norm.kind}/${norm.shortcode}`;
+    } else if (/instagram\.com|facebook\.com/i.test(tab.url)) {
+      statusEl.textContent = 'Ready — click Collect Page Links or open a post/video.';
     } else {
-      statusEl.textContent = 'Navigate to instagram.com to grab posts or reels.';
+      statusEl.textContent = 'Navigate to instagram.com or facebook.com to grab media.';
     }
   } else {
     statusEl.textContent = 'No active tab detected.';

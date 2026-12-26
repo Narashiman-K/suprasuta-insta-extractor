@@ -1,8 +1,10 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { authenticateRequest, getSessionSecret } from './_lib/auth.js';
+import { extractFacebookPost } from './_lib/facebook.js';
 import type { NamingTemplate } from './_lib/filename.js';
 import { extractInstagramPost } from './_lib/instagram.js';
 import { signMediaToken } from './_lib/mediaToken.js';
+import { normalizeMediaUrl } from './_lib/urlSafety.js';
 import {
   applyCors,
   applySecurityHeaders,
@@ -73,7 +75,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     ? (rawTemplate as NamingTemplate)
     : 'smart_title';
 
-  const result = await extractInstagramPost(url, { template });
+  const normalized = normalizeMediaUrl(url);
+  if (!normalized.ok || !normalized.data) {
+    res.status(400).json({
+      ok: false,
+      status: 'invalid_url',
+      error: normalized.error ?? 'Only Instagram and Facebook post/video/reel URLs are supported.',
+    });
+    return;
+  }
+
+  const platform = normalized.data.platform;
+  const result =
+    platform === 'facebook'
+      ? await extractFacebookPost(normalized.data.canonicalUrl, { template })
+      : await extractInstagramPost(normalized.data.canonicalUrl, { template });
   if (result.status !== 'ok') {
     const statusCode =
       result.status === 'invalid_url'
@@ -141,6 +157,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
   res.status(200).json({
     ok: true,
     status: 'ok',
+    platform,
     canonicalUrl: result.canonicalUrl,
     shortcode: result.shortcode,
     postKind: result.postKind,
