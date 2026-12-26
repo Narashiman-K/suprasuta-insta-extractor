@@ -14,7 +14,8 @@ export type MediaPlatform =
   | 'bluesky'
   | 'reddit'
   | 'pinterest'
-  | 'threads';
+  | 'threads'
+  | 'youtube';
 export type InstagramPostKind = 'p' | 'reel' | 'tv' | 'video' | 'watch' | 'share' | 'status' | 'post' | 'pin';
 export type ActiveTab = 'single' | 'multi' | 'batch' | 'vault' | 'admin';
 export type UserRole = 'admin' | 'member';

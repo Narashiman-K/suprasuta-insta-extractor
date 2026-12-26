@@ -46,7 +46,7 @@ const BSKY_RE = /^\/profile\/([A-Za-z0-9.:_-]{3,80})\/post\/([A-Za-z0-9]{8,24})(
 const REDDIT_RE = /^\/r\/([A-Za-z0-9_]{2,32})\/comments\/([A-Za-z0-9]{5,12})(?:\/|$)/i;
 const PIN_RE = /^\/pin\/(?:[^/]*--)?(\d{6,25})(?:\/|$)/i;
 const THREADS_RE = /^\/(?:@([A-Za-z0-9._]{1,32})\/)?(?:t|post)\/([A-Za-z0-9_-]{5,32})(?:\/|$)/i;
-const ALLOWED_EXT = new Set(['jpg', 'jpeg', 'png', 'webp', 'mp4']);
+const ALLOWED_EXT = new Set(['jpg', 'jpeg', 'png', 'webp', 'mp4', 'webm', 'mp3', 'wav', 'm4a', 'ogg']);
 
 let currentMedia = [];
 let currentShortcode = 'post';
@@ -442,7 +442,7 @@ function renderMediaList(items) {
     } else {
       const badge = document.createElement('div');
       badge.className = 'ext-media-thumb';
-      badge.textContent = 'VID';
+      badge.textContent = item.kind === 'audio' ? 'AUD' : 'VID';
       badge.style.display = 'grid';
       badge.style.placeItems = 'center';
       badge.style.fontSize = '11px';
@@ -463,7 +463,7 @@ function renderMediaList(items) {
     dlBtn.type = 'button';
     dlBtn.className = 'btn btn-sm';
     dlBtn.textContent = 'Save';
-    dlBtn.addEventListener('click', () => triggerDownload(item));
+    dlBtn.addEventListener('click', () => triggerDownload(item, Boolean(item.allowAnyHttps)));
     row.appendChild(dlBtn);
 
     list.appendChild(row);
@@ -472,8 +472,72 @@ function renderMediaList(items) {
   section.classList.remove('hidden');
 }
 
-function triggerDownload(item) {
-  if (!isAllowedCdn(item.url)) {
+function isSafeHttpsUrl(rawUrl) {
+  try {
+    const u = new URL(rawUrl);
+    if (u.protocol !== 'https:' || u.username || u.password) return false;
+    const h = u.hostname.toLowerCase();
+    if (h === 'localhost' || h === '127.0.0.1' || h === '::1' || h.startsWith('169.254.')) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// Executed inside ANY active HTTPS tab via one-click activeTab permission (read-only DOM scan)
+function pageGrabGenericMedia() {
+  const results = [];
+  const seen = new Set();
+
+  function add(kind, rawUrl) {
+    try {
+      const u = new URL(rawUrl, window.location.href);
+      if (u.protocol !== 'https:' || u.username || u.password) return;
+      const key = `${kind}:${u.origin}${u.pathname}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      results.push({ kind, url: u.toString() });
+    } catch {
+      // ignore invalid URL
+    }
+  }
+
+  document.querySelectorAll('video').forEach((v) => {
+    const src = v.currentSrc || v.getAttribute('src') || '';
+    if (src && !src.startsWith('blob:')) add('video', src);
+    v.querySelectorAll('source').forEach((s) => {
+      const ss = s.getAttribute('src') || '';
+      if (ss && !ss.startsWith('blob:')) add('video', ss);
+    });
+  });
+
+  document.querySelectorAll('audio').forEach((a) => {
+    const src = a.currentSrc || a.getAttribute('src') || '';
+    if (src && !src.startsWith('blob:')) add('audio', src);
+    a.querySelectorAll('source').forEach((s) => {
+      const ss = s.getAttribute('src') || '';
+      if (ss && !ss.startsWith('blob:')) add('audio', ss);
+    });
+  });
+
+  document.querySelectorAll('img').forEach((img) => {
+    const w = img.naturalWidth || img.width || 0;
+    const h = img.naturalHeight || img.height || 0;
+    if (w < 220 || h < 160) return;
+    const src = img.currentSrc || img.src || '';
+    if (src && !src.startsWith('data:') && !src.startsWith('blob:')) add('image', src);
+  });
+
+  return {
+    items: results.slice(0, 30),
+    pageUrl: window.location.href,
+    rawTitle: document.title || '',
+  };
+}
+
+function triggerDownload(item, allowAnyHttps = false) {
+  const allowed = allowAnyHttps ? isSafeHttpsUrl(item.url) : isAllowedCdn(item.url);
+  if (!allowed) {
     showBanner('Blocked unexpected media host.', true);
     return;
   }
@@ -500,29 +564,27 @@ async function handleGrabMedia() {
     return;
   }
 
+  let isGenericTab = false;
   try {
     const parsed = new URL(tab.url);
-    if (!ALLOWED_HOSTS.has(parsed.hostname.toLowerCase())) {
-      showBanner('This extension only runs on instagram.com and facebook.com tabs.', true);
-      return;
-    }
+    isGenericTab = !ALLOWED_HOSTS.has(parsed.hostname.toLowerCase());
   } catch {
     showBanner('Invalid tab URL.', true);
     return;
   }
 
   const norm = normalizeIgUrl(tab.url);
-  currentShortcode = norm ? norm.shortcode : 'instagram_post';
+  currentShortcode = norm ? norm.shortcode : 'page_media';
 
   try {
     const execRes = await chrome.scripting.executeScript({
       target: { tabId: tab.id },
-      func: pageGrabMedia,
+      func: isGenericTab ? pageGrabGenericMedia : pageGrabMedia,
     });
     const payload = execRes[0]?.result;
-    const rawItems = (payload?.items || []).filter((i) => isAllowedCdn(i.url));
+    const rawItems = (payload?.items || []).filter((i) => (isGenericTab ? isSafeHttpsUrl(i.url) : isAllowedCdn(i.url)));
     if (!rawItems.length) {
-      showBanner('No direct CDN images/videos found yet. For carousels, step through slides once so they load.', true);
+      showBanner('No direct HTTPS video, audio, or high-res images found yet on this tab.', true);
       currentMedia = [];
       renderMediaList([]);
       return;
@@ -542,18 +604,27 @@ async function handleGrabMedia() {
     const baseLabel = cleanTitle.length >= 3 ? cleanTitle : currentShortcode;
 
     currentMedia = rawItems.map((i, idx) => {
-      const ext = i.kind === 'video' ? 'mp4' : 'jpg';
+      const extFromUrl = (() => {
+        try {
+          const m = /\.(mp4|webm|mp3|wav|m4a|ogg|jpg|jpeg|png|webp)(?:\?|$)/i.exec(new URL(i.url).pathname);
+          return m ? m[1].toLowerCase() : '';
+        } catch {
+          return '';
+        }
+      })();
+      const ext = extFromUrl || (i.kind === 'video' ? 'mp4' : i.kind === 'audio' ? 'mp3' : 'jpg');
       const num = String(idx + 1).padStart(2, '0');
       return {
         kind: i.kind,
         url: i.url,
+        allowAnyHttps: isGenericTab,
         filename: sanitizeFile(`${baseLabel}_${num}.${ext}`, ext),
       };
     });
     renderMediaList(currentMedia);
-    showBanner(`Found ${currentMedia.length} item(s). Ready to download!`);
+    showBanner(`Found ${currentMedia.length} item(s)${isGenericTab ? ' via activeTab' : ''}. Ready to save!`);
   } catch {
-    showBanner('Could not inspect this tab. Refresh Instagram and try again.', true);
+    showBanner('Could not inspect this tab. Refresh the page and try again.', true);
   }
 }
 
@@ -610,7 +681,7 @@ async function init() {
   byId('btn-collect-links').addEventListener('click', handleCollectLinks);
   byId('btn-download-all').addEventListener('click', () => {
     currentMedia.forEach((item, idx) => {
-      setTimeout(() => triggerDownload(item), idx * 250);
+      setTimeout(() => triggerDownload(item, Boolean(item.allowAnyHttps)), idx * 250);
     });
   });
 

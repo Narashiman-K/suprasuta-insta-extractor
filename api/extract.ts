@@ -7,6 +7,7 @@ import { extractLinkedInPost } from './_lib/linkedin.js';
 import { signMediaToken } from './_lib/mediaToken.js';
 import { extractBlueskyPost, extractPinterestPost, extractRedditPost, extractThreadsPost } from './_lib/tier1Platforms.js';
 import { extractXPost } from './_lib/x.js';
+import { extractYouTubeMetadata } from './_lib/youtube.js';
 import { normalizeMediaUrl } from './_lib/urlSafety.js';
 import {
   applyCors,
@@ -104,7 +105,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
                 ? await extractPinterestPost(normalized.data.canonicalUrl, { template })
                 : platform === 'threads'
                   ? await extractThreadsPost(normalized.data.canonicalUrl, { template })
-                  : await extractInstagramPost(normalized.data.canonicalUrl, { template });
+                  : platform === 'youtube'
+                    ? await extractYouTubeMetadata(normalized.data.canonicalUrl, { template })
+                    : await extractInstagramPost(normalized.data.canonicalUrl, { template });
   if (result.status !== 'ok') {
     const statusCode =
       result.status === 'invalid_url'

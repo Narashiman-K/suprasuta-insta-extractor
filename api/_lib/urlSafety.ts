@@ -9,6 +9,7 @@ const BLUESKY_HOSTS = new Set(['bsky.app', 'www.bsky.app']);
 const REDDIT_HOSTS = new Set(['reddit.com', 'www.reddit.com', 'old.reddit.com', 'np.reddit.com', 'redd.it']);
 const PINTEREST_HOSTS = new Set(['pinterest.com', 'www.pinterest.com', 'in.pinterest.com', 'pin.it']);
 const THREADS_HOSTS = new Set(['threads.net', 'www.threads.net', 'threads.com', 'www.threads.com']);
+const YOUTUBE_HOSTS = new Set(['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be']);
 
 const SHORTCODE_REGEX = /^[A-Za-z0-9_-]{5,32}$/;
 const IG_PATH_REGEX = /^\/(?:[A-Za-z0-9._-]{1,32}\/)?(p|reel|reels|tv)\/([A-Za-z0-9_-]{5,32})(?:\/|$)/i;
@@ -23,6 +24,7 @@ const REDDIT_SHORT_REGEX = /^\/([A-Za-z0-9]{5,12})(?:\/|$)/i;
 const PIN_REGEX = /^\/pin\/(?:[^/]*--)?(\d{6,25})(?:\/|$)/i;
 const PIN_SHORT_REGEX = /^\/([A-Za-z0-9_-]{4,24})(?:\/|$)/;
 const THREADS_REGEX = /^\/(?:@([A-Za-z0-9._]{1,32})\/)?(?:t|post)\/([A-Za-z0-9_-]{5,32})(?:\/|$)/i;
+const YT_ID_REGEX = /^[A-Za-z0-9_-]{11}$/;
 
 export type MediaPlatform =
   | 'instagram'
@@ -32,7 +34,8 @@ export type MediaPlatform =
   | 'bluesky'
   | 'reddit'
   | 'pinterest'
-  | 'threads';
+  | 'threads'
+  | 'youtube';
 
 export type InstagramPostKind = 'p' | 'reel' | 'tv' | 'video' | 'watch' | 'share' | 'status' | 'post' | 'pin';
 
@@ -273,6 +276,43 @@ export function normalizeThreadsUrl(raw: string): UrlValidationResult {
   };
 }
 
+export function normalizeYouTubeUrl(raw: string): UrlValidationResult {
+  const pre = precheckUrl(raw);
+  if (!pre.ok || !pre.parsed || !pre.trimmed) return { ok: false, error: pre.error };
+  const host = pre.parsed.hostname.toLowerCase();
+  if (!YOUTUBE_HOSTS.has(host)) return { ok: false, error: 'Only youtube.com and youtu.be links are supported.' };
+  const allParams = [...pre.parsed.searchParams.keys()];
+  let id = '';
+  let kind: InstagramPostKind = 'video';
+
+  if (host === 'youtu.be') {
+    id = pre.parsed.pathname.replace(/^\/+/, '').split('/')[0] ?? '';
+  } else if (/^\/shorts\//i.test(pre.parsed.pathname)) {
+    id = pre.parsed.pathname.split('/')[2] ?? '';
+    kind = 'reel';
+  } else if (/^\/embed\//i.test(pre.parsed.pathname)) {
+    id = pre.parsed.pathname.split('/')[2] ?? '';
+  } else {
+    id = pre.parsed.searchParams.get('v') ?? '';
+  }
+
+  if (!YT_ID_REGEX.test(id)) {
+    return { ok: false, error: 'YouTube URL must contain a valid 11-character video ID.' };
+  }
+
+  return {
+    ok: true,
+    data: {
+      platform: 'youtube',
+      original: pre.trimmed,
+      canonicalUrl: `https://www.youtube.com/watch?v=${id}`,
+      shortcode: id,
+      kind,
+      strippedParams: allParams.filter((k) => k !== 'v'),
+    },
+  };
+}
+
 export function normalizeMediaUrl(raw: string): UrlValidationResult {
   const pre = precheckUrl(raw);
   if (!pre.ok || !pre.parsed) return { ok: false, error: pre.error };
@@ -285,7 +325,8 @@ export function normalizeMediaUrl(raw: string): UrlValidationResult {
   if (REDDIT_HOSTS.has(host)) return normalizeRedditUrl(raw);
   if (PINTEREST_HOSTS.has(host)) return normalizePinterestUrl(raw);
   if (THREADS_HOSTS.has(host)) return normalizeThreadsUrl(raw);
-  return { ok: false, error: 'Supported: Instagram, Facebook, X, LinkedIn, Bluesky, Reddit, Pinterest & Threads.' };
+  if (YOUTUBE_HOSTS.has(host)) return normalizeYouTubeUrl(raw);
+  return { ok: false, error: 'Supported: IG, FB, X, LinkedIn, Bluesky, Reddit, Pinterest, Threads & YouTube (metadata/thumbnail).' };
 }
 
 /**
@@ -321,7 +362,9 @@ export function isAllowedInstagramCdnUrl(raw: string): boolean {
     host === 'v.redd.it' ||
     host === 'i.pinimg.com' ||
     host === 'v1.pinimg.com' ||
-    host === 'v.pinimg.com'
+    host === 'v.pinimg.com' ||
+    host === 'i.ytimg.com' ||
+    host === 'img.youtube.com'
   );
 }
 
@@ -347,6 +390,7 @@ export const isAllowedBlueskyHostUrl = (raw: string) => checkAllowedHost(raw, ne
 export const isAllowedRedditHostUrl = (raw: string) => checkAllowedHost(raw, REDDIT_HOSTS);
 export const isAllowedPinterestHostUrl = (raw: string) => checkAllowedHost(raw, PINTEREST_HOSTS);
 export const isAllowedThreadsHostUrl = (raw: string) => checkAllowedHost(raw, THREADS_HOSTS);
+export const isAllowedYouTubeHostUrl = (raw: string) => checkAllowedHost(raw, YOUTUBE_HOSTS);
 
 export interface BatchExtractionResult {
   unique: NormalizedInstagramUrl[];
@@ -361,7 +405,7 @@ export function extractMediaUrlsFromText(text: string, maxUrls = 100): BatchExtr
   const bareMatches = safeText
     .split(/[\s,;]+/)
     .filter((token) =>
-      /^(www\.|m\.|web\.|mobile\.|old\.|in\.)?(instagram\.com|instagr\.am|facebook\.com|fb\.watch|x\.com|twitter\.com|linkedin\.com|lnkd\.in|bsky\.app|reddit\.com|redd\.it|pinterest\.com|pin\.it|threads\.net|threads\.com)\//i.test(
+      /^(www\.|m\.|web\.|mobile\.|old\.|in\.)?(instagram\.com|instagr\.am|facebook\.com|fb\.watch|x\.com|twitter\.com|linkedin\.com|lnkd\.in|bsky\.app|reddit\.com|redd\.it|pinterest\.com|pin\.it|threads\.net|threads\.com|youtube\.com|youtu\.be)\//i.test(
         token,
       ),
     )

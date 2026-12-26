@@ -11,6 +11,7 @@ const BLUESKY_HOSTS = new Set(['bsky.app', 'www.bsky.app']);
 const REDDIT_HOSTS = new Set(['reddit.com', 'www.reddit.com', 'old.reddit.com', 'np.reddit.com', 'redd.it']);
 const PINTEREST_HOSTS = new Set(['pinterest.com', 'www.pinterest.com', 'in.pinterest.com', 'pin.it']);
 const THREADS_HOSTS = new Set(['threads.net', 'www.threads.net', 'threads.com', 'www.threads.com']);
+const YOUTUBE_HOSTS = new Set(['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be']);
 
 const SHORTCODE_REGEX = /^[A-Za-z0-9_-]{5,32}$/;
 const IG_PATH_REGEX = /^\/(?:[A-Za-z0-9._-]{1,32}\/)?(p|reel|reels|tv)\/([A-Za-z0-9_-]{5,32})(?:\/|$)/i;
@@ -25,6 +26,7 @@ const REDDIT_SHORT_REGEX = /^\/([A-Za-z0-9]{5,12})(?:\/|$)/i;
 const PIN_REGEX = /^\/pin\/(?:[^/]*--)?(\d{6,25})(?:\/|$)/i;
 const PIN_SHORT_REGEX = /^\/([A-Za-z0-9_-]{4,24})(?:\/|$)/;
 const THREADS_REGEX = /^\/(?:@([A-Za-z0-9._]{1,32})\/)?(?:t|post)\/([A-Za-z0-9_-]{5,32})(?:\/|$)/i;
+const YT_ID_REGEX = /^[A-Za-z0-9_-]{11}$/;
 
 export function platformLabel(platform: MediaPlatform | undefined): string {
   switch (platform) {
@@ -42,6 +44,8 @@ export function platformLabel(platform: MediaPlatform | undefined): string {
       return 'Pinterest';
     case 'threads':
       return 'Threads';
+    case 'youtube':
+      return 'YouTube';
     default:
       return 'Instagram';
   }
@@ -63,6 +67,8 @@ export function platformShort(platform: MediaPlatform | undefined): string {
       return 'PI';
     case 'threads':
       return 'TH';
+    case 'youtube':
+      return 'YT';
     default:
       return 'IG';
   }
@@ -75,7 +81,7 @@ export function normalizeUrlClient(raw: string): { ok: boolean; data?: Normalize
 
   let candidate = trimmed;
   if (
-    /^(www\.|m\.|web\.|mobile\.|old\.|in\.)?(instagram\.com|instagr\.am|facebook\.com|fb\.watch|x\.com|twitter\.com|linkedin\.com|lnkd\.in|bsky\.app|reddit\.com|redd\.it|pinterest\.com|pin\.it|threads\.net|threads\.com)\//i.test(
+    /^(www\.|m\.|web\.|mobile\.|old\.|in\.)?(instagram\.com|instagr\.am|facebook\.com|fb\.watch|x\.com|twitter\.com|linkedin\.com|lnkd\.in|bsky\.app|reddit\.com|redd\.it|pinterest\.com|pin\.it|threads\.net|threads\.com|youtube\.com|youtu\.be)\//i.test(
       candidate,
     )
   ) {
@@ -183,7 +189,34 @@ export function normalizeUrlClient(raw: string): { ok: boolean; data?: Normalize
     return { ok: true, data: { platform: 'threads', original: trimmed, canonicalUrl: `https://www.threads.net/${userPart}post/${m[2]}`, shortcode: m[2], kind: 'post', strippedParams: allParams } };
   }
 
-  return { ok: false, error: 'Supported: IG, FB, X, LinkedIn, Bluesky, Reddit, Pinterest & Threads.' };
+  if (YOUTUBE_HOSTS.has(host)) {
+    let id = '';
+    let kind: InstagramPostKind = 'video';
+    if (host === 'youtu.be') {
+      id = path.replace(/^\/+/, '').split('/')[0] ?? '';
+    } else if (/^\/shorts\//i.test(path)) {
+      id = path.split('/')[2] ?? '';
+      kind = 'reel';
+    } else if (/^\/embed\//i.test(path)) {
+      id = path.split('/')[2] ?? '';
+    } else {
+      id = parsed.searchParams.get('v') ?? '';
+    }
+    if (!YT_ID_REGEX.test(id)) return { ok: false, error: 'YouTube URL must include a valid 11-character video ID.' };
+    return {
+      ok: true,
+      data: {
+        platform: 'youtube',
+        original: trimmed,
+        canonicalUrl: `https://www.youtube.com/watch?v=${id}`,
+        shortcode: id,
+        kind,
+        strippedParams: allParams.filter((k) => k !== 'v'),
+      },
+    };
+  }
+
+  return { ok: false, error: 'Supported: IG, FB, X, LinkedIn, Bluesky, Reddit, Pinterest, Threads & YouTube (metadata/thumbnail).' };
 }
 
 export function parseMultipleUrlsClient(text: string, maxUrls = 100): {
@@ -202,7 +235,7 @@ export function parseMultipleUrlsClient(text: string, maxUrls = 100): {
     const cleaned = token.replace(/^[("'<>]+|[)"'<>.,;!?]+$/g, '');
     if (!cleaned) continue;
     if (
-      !/instagram\.com|instagr\.am|facebook\.com|fb\.watch|x\.com|twitter\.com|linkedin\.com|lnkd\.in|bsky\.app|reddit\.com|redd\.it|pinterest\.com|pin\.it|threads\.net|threads\.com/i.test(
+      !/instagram\.com|instagr\.am|facebook\.com|fb\.watch|x\.com|twitter\.com|linkedin\.com|lnkd\.in|bsky\.app|reddit\.com|redd\.it|pinterest\.com|pin\.it|threads\.net|threads\.com|youtube\.com|youtu\.be/i.test(
         cleaned,
       ) &&
       !/^https?:\/\//i.test(cleaned)

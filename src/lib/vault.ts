@@ -56,7 +56,9 @@ export function addPostToVault(current: VaultEntry[], post: ExtractedPost, folde
                 ? 'pinterest'
                 : u.includes('threads.net') || u.includes('threads.com')
                   ? 'threads'
-                  : 'instagram');
+                  : u.includes('youtube.com') || u.includes('youtu.be')
+                    ? 'youtube'
+                    : 'instagram');
   const entry: VaultEntry = {
     shortcode: post.shortcode,
     platform,

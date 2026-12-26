@@ -22,6 +22,7 @@ import { LoginView } from './components/LoginView';
 import { PostPreviewCard } from './components/PostPreviewCard';
 import { VaultSecurityView } from './components/VaultSecurityView';
 import { apiExtractPost, apiFetchMe, apiLogout } from './lib/api';
+import { parseDirectMediaUrl } from './lib/directMedia';
 import { buildMetadataCsv, downloadPostsAsZip, downloadTextFile, triggerUrlDownload } from './lib/export';
 import {
   cacheUserProfile,
@@ -84,6 +85,9 @@ export function App() {
   const [singleBusy, setSingleBusy] = useState(false);
   const [singleError, setSingleError] = useState('');
   const [singleResult, setSingleResult] = useState<ExtractedPost | null>(null);
+  const [directUrl, setDirectUrl] = useState('');
+  const [directMsg, setDirectMsg] = useState('');
+  const [directError, setDirectError] = useState('');
 
   // Multi link paste state
   const [multiText, setMultiText] = useState('');
@@ -432,7 +436,7 @@ export function App() {
             <div>
               <h1 className="brand-title">Suprasūtā Media Extractor</h1>
               <p className="brand-tagline">
-                IG · FB · X · LinkedIn · Bluesky · Reddit · Pinterest · Threads
+                IG · FB · X · LinkedIn · Bluesky · Reddit · Pinterest · Threads · YouTube (thumb)
               </p>
             </div>
           </div>
@@ -654,6 +658,62 @@ export function App() {
                 }
               />
             )}
+
+            <section className="card hue-teal card-static">
+              <div className="card-header">
+                <div>
+                  <span className="card-kicker">Client-Side Only · Zero Server SSRF Risk</span>
+                  <h3>Direct Media File Link (.mp4, .mp3, .jpg, .png, .webp)</h3>
+                </div>
+                <span className="chip chip-ok">Direct Browser Download</span>
+              </div>
+              <div className="stack-sm">
+                <p className="soft">
+                  Paste any direct HTTPS video, audio, or image file URL. Downloads straight from your browser (never
+                  bounces through your Vercel server).
+                </p>
+                <div className="row">
+                  <input
+                    className="input mono admin-email-input"
+                    type="url"
+                    placeholder="https://example.com/lecture-notes.mp4 or .mp3 or .png"
+                    value={directUrl}
+                    onChange={(e) => {
+                      setDirectUrl(e.target.value);
+                      setDirectError('');
+                      setDirectMsg('');
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    disabled={!directUrl.trim()}
+                    onClick={() => {
+                      setDirectError('');
+                      setDirectMsg('');
+                      const parsed = parseDirectMediaUrl(directUrl);
+                      if (!parsed.ok || !parsed.data) {
+                        setDirectError(parsed.error ?? 'Invalid direct media URL.');
+                        return;
+                      }
+                      const a = document.createElement('a');
+                      a.href = parsed.data.url;
+                      a.download = parsed.data.filename;
+                      a.target = '_blank';
+                      a.rel = 'noopener noreferrer';
+                      document.body.appendChild(a);
+                      a.click();
+                      a.remove();
+                      setDirectMsg(`Opened direct ${parsed.data.kind} download: ${parsed.data.filename}`);
+                    }}
+                  >
+                    <Download size={14} /> Download File
+                  </button>
+                </div>
+                {directError && <div className="banner banner-err">{directError}</div>}
+                {directMsg && <div className="banner banner-ok">{directMsg}</div>}
+              </div>
+            </section>
           </main>
         )}
 
@@ -1036,7 +1096,7 @@ export function App() {
 
         <footer className="footer">
           <p>
-            Suprasūtā Media Extractor <span className="mono">v20261226.4.0</span> · Personal AI-notes &amp; learning
+            Suprasūtā Media Extractor <span className="mono">v20261226.5.0</span> · Personal AI-notes &amp; learning
             archival utility · Strict SSRF, CSP, CSRF &amp; Zip-Slip defenses enabled · Use responsibly and respect
             creator rights.
           </p>
