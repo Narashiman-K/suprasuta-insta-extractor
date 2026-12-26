@@ -21,9 +21,11 @@ import { AdminPanel } from './components/AdminPanel';
 import { LoginView } from './components/LoginView';
 import { PostPreviewCard } from './components/PostPreviewCard';
 import { VaultSecurityView } from './components/VaultSecurityView';
+import { YouTubeHelperCard } from './components/YouTubeHelperCard';
 import { apiExtractPost, apiFetchMe, apiLogout } from './lib/api';
 import { parseDirectMediaUrl } from './lib/directMedia';
 import { buildMetadataCsv, downloadPostsAsZip, downloadTextFile, triggerUrlDownload } from './lib/export';
+import { buildYtDlpBatchCommands } from './lib/ytDlp';
 import {
   cacheUserProfile,
   clearAllBrowserData,
@@ -88,6 +90,7 @@ export function App() {
   const [directUrl, setDirectUrl] = useState('');
   const [directMsg, setDirectMsg] = useState('');
   const [directError, setDirectError] = useState('');
+  const [ytBatchCopied, setYtBatchCopied] = useState('');
 
   // Multi link paste state
   const [multiText, setMultiText] = useState('');
@@ -223,7 +226,12 @@ export function App() {
     setSingleResult(null);
     const norm = normalizeUrlClient(singleUrl);
     if (!norm.ok || !norm.data) {
-      setSingleError(norm.error ?? 'Invalid Instagram or Facebook URL.');
+      setSingleError(norm.error ?? 'Invalid social media URL.');
+      return;
+    }
+
+    // YouTube uses local yt-dlp commands only (no serverless thumbnail/metadata fetch)
+    if (norm.data.platform === 'youtube') {
       return;
     }
 
@@ -265,6 +273,19 @@ export function App() {
     const additions: QueueItem[] = [];
     for (const u of multiParsed.unique) {
       if (existing.has(`${u.platform}:${u.shortcode}`)) continue;
+      if (u.platform === 'youtube') {
+        additions.push({
+          id: `${u.platform}-${u.shortcode}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          platform: u.platform,
+          canonicalUrl: u.canonicalUrl,
+          shortcode: u.shortcode,
+          kind: u.kind,
+          strippedCount: u.strippedParams.length,
+          status: 'skipped',
+          error: 'YouTube link — use the copied yt-dlp command on your computer.',
+        });
+        continue;
+      }
       const alreadySaved = batchOptions.skipDuplicates && vaultShortcodes.has(u.shortcode);
       additions.push({
         id: `${u.platform}-${u.shortcode}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -436,7 +457,7 @@ export function App() {
             <div>
               <h1 className="brand-title">Suprasūtā Media Extractor</h1>
               <p className="brand-tagline">
-                IG · FB · X · LinkedIn · Bluesky · Reddit · Pinterest · Threads · YouTube (thumb)
+                IG · FB · X · LinkedIn · Bluesky · Reddit · Pinterest · Threads · YouTube (yt-dlp)
               </p>
             </div>
           </div>
@@ -628,9 +649,11 @@ export function App() {
                     {singleBusy ? <span className="spinner" aria-hidden="true" /> : <Sparkles size={16} />}
                     {singleBusy
                       ? 'Extracting…'
-                      : singleMode === 'immediate'
-                        ? 'Extract & Download'
-                        : 'Extract & Preview'}
+                      : singlePreviewNorm?.ok && singlePreviewNorm.data?.platform === 'youtube'
+                        ? 'Show yt-dlp Commands'
+                        : singleMode === 'immediate'
+                          ? 'Extract & Download'
+                          : 'Extract & Preview'}
                   </button>
                 </div>
 
@@ -644,7 +667,11 @@ export function App() {
               </div>
             </section>
 
-            {singleResult && (
+            {singlePreviewNorm?.ok && singlePreviewNorm.data?.platform === 'youtube' && (
+              <YouTubeHelperCard videoId={singlePreviewNorm.data.shortcode} />
+            )}
+
+            {singleResult && singlePreviewNorm?.data?.platform !== 'youtube' && (
               <PostPreviewCard
                 post={singleResult}
                 hueClass="hue-teal"
@@ -757,6 +784,40 @@ export function App() {
                     <div className="stat-label">Rejected / Unsafe</div>
                   </div>
                 </div>
+
+                {multiParsed.unique.some((u) => u.platform === 'youtube') && (() => {
+                  const ytIds = multiParsed.unique.filter((u) => u.platform === 'youtube').map((u) => u.shortcode);
+                  const copyBatch = async (mode: 'simple' | 'video' | 'audio') => {
+                    const cmd = buildYtDlpBatchCommands(ytIds, mode);
+                    try {
+                      await navigator.clipboard.writeText(cmd);
+                      setYtBatchCopied(`Copied ${mode} yt-dlp command for ${ytIds.length} YouTube link(s)!`);
+                      setTimeout(() => setYtBatchCopied(''), 2500);
+                    } catch {
+                      // ignore
+                    }
+                  };
+                  return (
+                    <div className="banner banner-info stack-sm">
+                      <div>
+                        <strong>Detected {ytIds.length} YouTube link(s):</strong> Copy a single{' '}
+                        <span className="mono">yt-dlp --sleep-interval 10</span> command to download them locally:
+                        <div className="row">
+                          <button type="button" className="btn btn-sm" onClick={() => void copyBatch('simple')}>
+                            Copy Simple
+                          </button>
+                          <button type="button" className="btn btn-sm btn-primary" onClick={() => void copyBatch('video')}>
+                            Copy Best MP4
+                          </button>
+                          <button type="button" className="btn btn-sm" onClick={() => void copyBatch('audio')}>
+                            Copy Audio MP3
+                          </button>
+                          {ytBatchCopied && <span className="hint">{ytBatchCopied}</span>}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {multiParsed.rejected.length > 0 && (
                   <div className="banner banner-warn">
@@ -1096,7 +1157,7 @@ export function App() {
 
         <footer className="footer">
           <p>
-            Suprasūtā Media Extractor <span className="mono">v20261226.5.0</span> · Personal AI-notes &amp; learning
+            Suprasūtā Media Extractor <span className="mono">v20261226.6.0</span> · Personal AI-notes &amp; learning
             archival utility · Strict SSRF, CSP, CSRF &amp; Zip-Slip defenses enabled · Use responsibly and respect
             creator rights.
           </p>

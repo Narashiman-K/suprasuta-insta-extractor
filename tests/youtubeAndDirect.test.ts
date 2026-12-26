@@ -7,6 +7,7 @@ import {
 } from '../api/_lib/urlSafety';
 import { parseYouTubeOEmbedJson } from '../api/_lib/youtube';
 import { parseDirectMediaUrl } from '../src/lib/directMedia';
+import { buildYtDlpBatchCommands, buildYtDlpCommands } from '../src/lib/ytDlp';
 
 describe('YouTube Metadata & Thumbnail Support', () => {
   it('normalizes watch, youtu.be, shorts, and embed URLs and strips tracking params', () => {
@@ -89,5 +90,23 @@ describe('Client-Side Direct Media Link Validator', () => {
     expect(parseDirectMediaUrl('https://example.com/page.html').ok).toBe(false);
     expect(parseDirectMediaUrl('https://example.com/xss.svg').ok).toBe(false);
     expect(parseDirectMediaUrl('javascript:alert(1)').ok).toBe(false);
+  });
+});
+
+describe('YouTube yt-dlp Command Builder (Shell-Injection Proof)', () => {
+  it('builds exact simple, MP4 video, and MP3 audio commands with --sleep-interval 10', () => {
+    const cmds = buildYtDlpCommands('dQw4w9WgXcQ');
+    expect(cmds).not.toBeNull();
+    expect(cmds?.simple).toBe('yt-dlp --sleep-interval 10 "https://www.youtube.com/watch?v=dQw4w9WgXcQ"');
+    expect(cmds?.videoBestMp4).toContain('--merge-output-format mp4');
+    expect(cmds?.audioMp3).toContain('-x --audio-format mp3');
+  });
+
+  it('rejects command-injection payloads and builds deduplicated batch commands', () => {
+    expect(buildYtDlpCommands('abc"; rm -rf / #')).toBeNull();
+    expect(buildYtDlpCommands('$(whoami)')).toBeNull();
+    expect(buildYtDlpCommands('short')).toBeNull();
+    const batch = buildYtDlpBatchCommands(['dQw4w9WgXcQ', 'dQw4w9WgXcQ', 'abc;evil'], 'simple');
+    expect(batch).toBe('yt-dlp --sleep-interval 10 "https://www.youtube.com/watch?v=dQw4w9WgXcQ"');
   });
 });
