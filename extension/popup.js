@@ -441,13 +441,8 @@ function renderMediaList(items) {
       row.appendChild(img);
     } else {
       const badge = document.createElement('div');
-      badge.className = 'ext-media-thumb';
+      badge.className = 'ext-media-thumb ext-media-badge';
       badge.textContent = item.kind === 'audio' ? 'AUD' : 'VID';
-      badge.style.display = 'grid';
-      badge.style.placeItems = 'center';
-      badge.style.fontSize = '11px';
-      badge.style.fontWeight = '700';
-      badge.style.color = '#f0954a';
       row.appendChild(badge);
     }
 
@@ -472,13 +467,50 @@ function renderMediaList(items) {
   section.classList.remove('hidden');
 }
 
+function isBlockedHost(hostname) {
+  const h = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '').trim();
+  if (!h) return true;
+  if (
+    h === 'localhost' ||
+    h.endsWith('.localhost') ||
+    h.endsWith('.local') ||
+    h.endsWith('.internal') ||
+    h === 'metadata.google.internal' ||
+    h === 'metadata'
+  ) {
+    return true;
+  }
+  if (/^(0x[0-9a-f]+|\d+)$/i.test(h)) return true;
+
+  const ipv4Parts = h.split('.');
+  if (ipv4Parts.length === 4 && ipv4Parts.every((p) => /^\d+$/.test(p))) {
+    if (ipv4Parts.some((p) => p.length > 1 && p.startsWith('0'))) return true;
+    const nums = ipv4Parts.map(Number);
+    const a = nums[0];
+    const b = nums[1];
+    if (nums.some((n) => n < 0 || n > 255)) return true;
+    if (a === 0 || a === 10 || a === 127 || a >= 224) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true;
+  }
+
+  if (h.includes(':')) {
+    if (h === '::' || h === '::1' || h === '0:0:0:0:0:0:0:1') return true;
+    if (h.startsWith('fe8') || h.startsWith('fe9') || h.startsWith('fea') || h.startsWith('feb')) return true;
+    if (h.startsWith('fc') || h.startsWith('fd') || h.startsWith('ff')) return true;
+    if (h.startsWith('::ffff:') && isBlockedHost(h.slice('::ffff:'.length))) return true;
+  }
+  return false;
+}
+
 function isSafeHttpsUrl(rawUrl) {
   try {
     const u = new URL(rawUrl);
     if (u.protocol !== 'https:' || u.username || u.password) return false;
-    const h = u.hostname.toLowerCase();
-    if (h === 'localhost' || h === '127.0.0.1' || h === '::1' || h.startsWith('169.254.')) return false;
-    return true;
+    if (u.port && u.port !== '443') return false;
+    return !isBlockedHost(u.hostname);
   } catch {
     return false;
   }
@@ -560,7 +592,7 @@ function triggerDownload(item, allowAnyHttps = false) {
 async function handleGrabMedia() {
   const tab = await getActiveTab();
   if (!tab || !tab.id || !tab.url || !tab.url.startsWith('https://')) {
-    showBanner('Open an Instagram post or reel tab first.', true);
+    showBanner('Open an HTTPS tab first (social post or webpage with media).', true);
     return;
   }
 
@@ -631,7 +663,7 @@ async function handleGrabMedia() {
 async function handleCollectLinks() {
   const tab = await getActiveTab();
   if (!tab || !tab.id || !tab.url) {
-    showBanner('Open an Instagram tab first.', true);
+    showBanner('Open a supported social tab first.', true);
     return;
   }
 
@@ -649,9 +681,9 @@ async function handleCollectLinks() {
     byId('links-heading').textContent = `Collected ${links.length} unique link(s)`;
     byId('links-output').value = links.join('\n');
     byId('links-section').classList.remove('hidden');
-    showBanner(`Collected ${links.length} clean Instagram URL(s) (tracking params stripped).`);
+    showBanner(`Collected ${links.length} clean social media URL(s) (tracking params stripped).`);
   } catch {
-    showBanner('Only works on instagram.com tabs.', true);
+    showBanner('Could not scan links on this tab. Refresh the page and try again.', true);
   }
 }
 

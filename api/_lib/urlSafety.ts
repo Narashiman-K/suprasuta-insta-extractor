@@ -326,7 +326,7 @@ export function normalizeMediaUrl(raw: string): UrlValidationResult {
   if (PINTEREST_HOSTS.has(host)) return normalizePinterestUrl(raw);
   if (THREADS_HOSTS.has(host)) return normalizeThreadsUrl(raw);
   if (YOUTUBE_HOSTS.has(host)) return normalizeYouTubeUrl(raw);
-  return { ok: false, error: 'Supported: IG, FB, X, LinkedIn, Bluesky, Reddit, Pinterest, Threads & YouTube (metadata/thumbnail).' };
+  return { ok: false, error: 'Supported: IG, FB, X, LinkedIn, Bluesky, Reddit, Pinterest, Threads & YouTube (local yt-dlp commands).' };
 }
 
 /**

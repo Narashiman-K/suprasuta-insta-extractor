@@ -30,6 +30,7 @@ describe('Browser Extension & Static Security Policy Audit', () => {
     ];
     expect(manifest.host_permissions.every((h) => allowedDomains.some((d) => h.includes(d)))).toBe(true);
     expect(manifest.content_security_policy.extension_pages).toContain("script-src 'self'");
+    expect(manifest.content_security_policy.extension_pages).toContain("style-src 'self'");
     expect(manifest.content_security_policy.extension_pages).toContain("object-src 'none'");
   });
 

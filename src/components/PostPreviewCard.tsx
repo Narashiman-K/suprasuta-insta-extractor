@@ -119,8 +119,12 @@ export function PostPreviewCard({
 
       {post.caption && (
         <div className="field">
-          <label>Caption (plain-text sanitized)</label>
-          <div className="caption-box">{post.caption}</div>
+          <div className="field-label" id={`caption-label-${post.shortcode}`}>
+            Caption (plain-text sanitized)
+          </div>
+          <div className="caption-box" aria-labelledby={`caption-label-${post.shortcode}`}>
+            {post.caption}
+          </div>
         </div>
       )}
 
@@ -200,7 +204,11 @@ export function PostPreviewCard({
             <FileJson size={14} /> metadata.json
           </button>
         </div>
-        {statusMsg && <span className="hint">{statusMsg}</span>}
+        {statusMsg && (
+          <span className="hint" role="status" aria-live="polite">
+            {statusMsg}
+          </span>
+        )}
       </div>
     </article>
   );

@@ -178,8 +178,16 @@ export function AdminPanel() {
             </button>
           </form>
 
-          {error && <div className="banner banner-err">{error}</div>}
-          {notice && <div className="banner banner-info">{notice}</div>}
+          {error && (
+            <div className="banner banner-err" role="alert">
+              {error}
+            </div>
+          )}
+          {notice && (
+            <div className="banner banner-info" role="status" aria-live="polite">
+              {notice}
+            </div>
+          )}
 
           {snapshot.allowedEmails.length === 0 ? (
             <p className="hint">No member emails approved yet. Add one above or set ALLOWED_EMAILS in Vercel.</p>
@@ -219,8 +227,12 @@ export function AdminPanel() {
           )}
 
           <div className="field">
-            <label>Copy-paste value for Vercel Env Var: ALLOWED_EMAILS</label>
-            <div className="token-box">{snapshot.vercelEnvValue || '(empty)'}</div>
+            <div className="field-label" id="allowed-emails-env-label">
+              Copy-paste value for Vercel Env Var: ALLOWED_EMAILS
+            </div>
+            <div className="token-box" aria-labelledby="allowed-emails-env-label">
+              {snapshot.vercelEnvValue || '(empty)'}
+            </div>
             <div className="row-between">
               <span className="hint">
                 Because there is no external database, paste this into Vercel → Settings → Environment Variables →{' '}

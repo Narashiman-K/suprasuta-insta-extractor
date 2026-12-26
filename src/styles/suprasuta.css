@@ -384,7 +384,8 @@ a {
   gap: 0.35rem;
 }
 
-.field label {
+.field label,
+.field-label {
   font-size: 0.82rem;
   font-weight: 600;
   color: var(--ink-soft);

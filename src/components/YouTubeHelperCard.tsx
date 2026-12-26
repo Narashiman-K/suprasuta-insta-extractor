@@ -71,29 +71,56 @@ export function YouTubeHelperCard({ videoId }: YouTubeHelperCardProps) {
       <div className="stack-sm">
         <div className="row-between">
           <strong>Quick Setup: Install yt-dlp &amp; Run in Your Folder</strong>
-          <div className="segmented" role="tablist" aria-label="Operating system">
+          <div
+            className="segmented"
+            role="tablist"
+            aria-label="Operating system"
+            onKeyDown={(e) => {
+              const order: Array<'windows' | 'mac' | 'linux'> = ['windows', 'mac', 'linux'];
+              const idx = order.indexOf(osTab);
+              let next: 'windows' | 'mac' | 'linux' | null = null;
+              if (e.key === 'ArrowRight') next = order[(idx + 1) % order.length] ?? null;
+              else if (e.key === 'ArrowLeft') next = order[(idx - 1 + order.length) % order.length] ?? null;
+              else if (e.key === 'Home') next = 'windows';
+              else if (e.key === 'End') next = 'linux';
+              if (next) {
+                e.preventDefault();
+                setOsTab(next);
+                document.getElementById(`yt-os-tab-${next}`)?.focus();
+              }
+            }}
+          >
             <button
+              id="yt-os-tab-windows"
               type="button"
               role="tab"
+              tabIndex={osTab === 'windows' ? 0 : -1}
               aria-selected={osTab === 'windows'}
+              aria-controls="yt-os-panel-windows"
               className={`seg-btn ${osTab === 'windows' ? 'active' : ''}`}
               onClick={() => setOsTab('windows')}
             >
               Windows
             </button>
             <button
+              id="yt-os-tab-mac"
               type="button"
               role="tab"
+              tabIndex={osTab === 'mac' ? 0 : -1}
               aria-selected={osTab === 'mac'}
+              aria-controls="yt-os-panel-mac"
               className={`seg-btn ${osTab === 'mac' ? 'active' : ''}`}
               onClick={() => setOsTab('mac')}
             >
               macOS
             </button>
             <button
+              id="yt-os-tab-linux"
               type="button"
               role="tab"
+              tabIndex={osTab === 'linux' ? 0 : -1}
               aria-selected={osTab === 'linux'}
+              aria-controls="yt-os-panel-linux"
               className={`seg-btn ${osTab === 'linux' ? 'active' : ''}`}
               onClick={() => setOsTab('linux')}
             >
@@ -103,7 +130,7 @@ export function YouTubeHelperCard({ videoId }: YouTubeHelperCardProps) {
         </div>
 
         {osTab === 'windows' && (
-          <div className="stack-sm">
+          <div id="yt-os-panel-windows" role="tabpanel" aria-labelledby="yt-os-tab-windows" className="stack-sm">
             <CopyCmdRow label="1. Install yt-dlp (PowerShell — one time only)" command="winget install yt-dlp.yt-dlp" />
             <CopyCmdRow
               label="Optional: Install ffmpeg (needed for HD MP4 merge & MP3 conversion)"
@@ -119,7 +146,7 @@ export function YouTubeHelperCard({ videoId }: YouTubeHelperCardProps) {
         )}
 
         {osTab === 'mac' && (
-          <div className="stack-sm">
+          <div id="yt-os-panel-mac" role="tabpanel" aria-labelledby="yt-os-tab-mac" className="stack-sm">
             <CopyCmdRow label="1. Install yt-dlp & ffmpeg (Homebrew — one time only)" command="brew install yt-dlp ffmpeg" />
             <p className="hint">
               2. Open <strong>Terminal</strong> and navigate to your target folder (e.g.{' '}
@@ -131,7 +158,7 @@ export function YouTubeHelperCard({ videoId }: YouTubeHelperCardProps) {
         )}
 
         {osTab === 'linux' && (
-          <div className="stack-sm">
+          <div id="yt-os-panel-linux" role="tabpanel" aria-labelledby="yt-os-tab-linux" className="stack-sm">
             <CopyCmdRow
               label="1. Install yt-dlp & ffmpeg (Ubuntu/Debian — one time only)"
               command="sudo apt update && sudo apt install -y yt-dlp ffmpeg"

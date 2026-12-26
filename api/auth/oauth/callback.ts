@@ -18,7 +18,12 @@ import {
   type SessionPayload,
   type UserRole,
 } from '../../_lib/auth.js';
-import { decodeJwtPayloadUnverified, getRequestOrigin, type OAuthStatePayload } from '../../_lib/oauth.js';
+import {
+  decodeJwtPayloadUnverified,
+  getRequestOrigin,
+  validateIdTokenClaims,
+  type OAuthStatePayload,
+} from '../../_lib/oauth.js';
 import { applySecurityHeaders, isHttpsRequest } from '../../_lib/security.js';
 
 function safeEqual(a: string, b: string): boolean {
@@ -90,9 +95,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       if (!tokenRes.ok) throw new Error('Google token exchange failed');
       const tokenData = (await tokenRes.json()) as { id_token?: string };
       const claims = tokenData.id_token ? decodeJwtPayloadUnverified(tokenData.id_token) : null;
-      email = typeof claims?.email === 'string' ? normalizeEmail(claims.email) : '';
-      name = typeof claims?.name === 'string' ? claims.name.slice(0, 60) : email.split('@')[0] || 'Member';
-      emailVerified = claims?.email_verified === true;
+      const checked = validateIdTokenClaims({ provider: 'google', claims, clientId: cfg.clientId });
+      if (!checked.ok) throw new Error(`Invalid Google id_token: ${checked.reason ?? 'unknown'}`);
+      email = normalizeEmail(checked.email ?? '');
+      name = checked.name ?? 'Member';
+      emailVerified = checked.emailVerified === true;
     } else {
       const cfg = getMicrosoftOAuthConfig();
       if (!cfg) {
@@ -118,16 +125,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       if (!tokenRes.ok) throw new Error('Microsoft token exchange failed');
       const tokenData = (await tokenRes.json()) as { id_token?: string };
       const claims = tokenData.id_token ? decodeJwtPayloadUnverified(tokenData.id_token) : null;
-      const rawEmail =
-        typeof claims?.email === 'string'
-          ? claims.email
-          : typeof claims?.preferred_username === 'string'
-            ? claims.preferred_username
-            : '';
-      email = normalizeEmail(rawEmail);
-      name = typeof claims?.name === 'string' ? claims.name.slice(0, 60) : email.split('@')[0] || 'Member';
-      // Token comes directly over HTTPS from Microsoft's token endpoint with client_secret + PKCE
-      emailVerified = isValidEmail(email);
+      const checked = validateIdTokenClaims({
+        provider: 'microsoft',
+        claims,
+        clientId: cfg.clientId,
+        microsoftTenant: cfg.tenant,
+      });
+      if (!checked.ok) throw new Error(`Invalid Microsoft id_token: ${checked.reason ?? 'unknown'}`);
+      email = normalizeEmail(checked.email ?? '');
+      name = checked.name ?? 'Member';
+      emailVerified = checked.emailVerified === true && isValidEmail(email);
     }
 
     if (!isValidEmail(email) || !emailVerified) {

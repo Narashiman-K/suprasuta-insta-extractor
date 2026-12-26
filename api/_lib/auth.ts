@@ -333,9 +333,13 @@ export function authenticateRequest(req: VercelRequest): SessionPayload | null {
     const bearer = authHeader.slice('Bearer '.length).trim();
     const payload = verifyToken<SessionPayload>(bearer, secret);
     if (payload && payload.sub && payload.scope === 'ext') {
+      const role: UserRole = payload.role === 'admin' || isAdminEmail(payload.sub) ? 'admin' : 'member';
+      if (role !== 'admin' && runtimeBlockedEmails.has(normalizeEmail(payload.sub))) {
+        return null;
+      }
       return {
         ...payload,
-        role: payload.role === 'admin' || isAdminEmail(payload.sub) ? 'admin' : 'member',
+        role,
         provider: payload.provider ?? 'password',
       };
     }

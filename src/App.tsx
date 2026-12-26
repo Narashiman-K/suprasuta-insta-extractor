@@ -82,6 +82,44 @@ export function App() {
   const [savedFolder, setSavedFolder] = useState<SavedFolderRecord | null>(null);
   const [showClearModal, setShowClearModal] = useState(false);
   const [clearingCache, setClearingCache] = useState(false);
+  const clearModalRef = useRef<HTMLDivElement | null>(null);
+  const clearTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const clearCancelRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (!showClearModal) return;
+    clearCancelRef.current?.focus();
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !clearingCache) {
+        setShowClearModal(false);
+        return;
+      }
+      if (event.key === 'Tab' && clearModalRef.current) {
+        const focusable = Array.from(
+          clearModalRef.current.querySelectorAll<HTMLElement>(
+            'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+          ),
+        );
+        if (focusable.length === 0) return;
+        const first = focusable[0]!;
+        const last = focusable[focusable.length - 1]!;
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+      clearTriggerRef.current?.focus();
+    };
+  }, [showClearModal, clearingCache]);
 
   // Single link state
   const [singleUrl, setSingleUrl] = useState('');
@@ -494,6 +532,7 @@ export function App() {
               {theme === 'dark' ? 'Light' : 'Dark'}
             </button>
             <button
+              ref={clearTriggerRef}
               type="button"
               className="btn btn-sm btn-danger"
               onClick={() => setShowClearModal(true)}
@@ -1156,7 +1195,7 @@ export function App() {
 
         {showClearModal && (
           <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="clear-modal-title">
-            <div className="card hue-rose modal-card stack">
+            <div ref={clearModalRef} className="card hue-rose modal-card stack">
               <div className="card-header">
                 <h3 id="clear-modal-title">Clear Cache &amp; Session?</h3>
               </div>
@@ -1169,6 +1208,7 @@ export function App() {
               </div>
               <div className="row-between">
                 <button
+                  ref={clearCancelRef}
                   type="button"
                   className="btn btn-sm"
                   disabled={clearingCache}
@@ -1193,7 +1233,7 @@ export function App() {
         <footer className="footer">
           <p>
             © 2026 Suprasūtā · Free for personal, non-commercial use only ·{' '}
-            <span className="mono">v20261226.7.2</span>
+            <span className="mono">v20261227.7.3</span>
           </p>
           <p className="footer-legal">{PERSONAL_USE_NOTICE}</p>
         </footer>

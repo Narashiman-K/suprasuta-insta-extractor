@@ -174,7 +174,7 @@ export function VaultSecurityView({
     {
       hue: 'hue-emerald',
       title: 'SSRF & Open-Proxy Defense',
-      desc: 'Strict HTTPS allowlists for Instagram, Facebook, X & LinkedIn + Meta/X/LinkedIn CDNs, blocking private/loopback/metadata IPs & unsafe redirects.',
+      desc: 'Strict HTTPS allowlists for Instagram, Facebook, X, LinkedIn, Bluesky, Reddit, Pinterest, Threads & YouTube + official CDNs, blocking private/loopback/metadata IPs & unsafe redirects.',
     },
     {
       hue: 'hue-amber',
@@ -199,7 +199,7 @@ export function VaultSecurityView({
     {
       hue: 'hue-teal',
       title: 'Least-Privilege MV3 Extension',
-      desc: 'Scoped strictly to instagram.com, facebook.com, x.com/twitter.com & linkedin.com tabs — zero eval, zero innerHTML, and 24-hour scoped Bearer tokens.',
+      desc: 'Scoped strictly to 8 social platform hosts + one-click activeTab — zero <all_urls>, zero eval, zero innerHTML, and 24-hour scoped Bearer tokens.',
     },
   ];
 

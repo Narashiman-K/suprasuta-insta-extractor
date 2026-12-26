@@ -87,11 +87,28 @@ export function LoginView({ configured, capabilities, onSuccess }: LoginViewProp
           <p className="soft">Private, invite-only access for AI notes &amp; learning videos.</p>
         </div>
 
-        <div className="segmented login-tabs" role="tablist" aria-label="Sign-in mode">
+        <div
+          className="segmented login-tabs"
+          role="tablist"
+          aria-label="Sign-in mode"
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowRight' || e.key === 'ArrowLeft' || e.key === 'Home' || e.key === 'End') {
+              e.preventDefault();
+              const next = e.key === 'Home' ? 'member' : e.key === 'End' ? 'admin' : tab === 'member' ? 'admin' : 'member';
+              setTab(next);
+              setError('');
+              if (next === 'admin' && !email) setEmail(adminHint);
+              document.getElementById(`login-tab-${next}`)?.focus();
+            }
+          }}
+        >
           <button
+            id="login-tab-member"
             type="button"
             role="tab"
+            tabIndex={tab === 'member' ? 0 : -1}
             aria-selected={tab === 'member'}
+            aria-controls="login-panel-member"
             className={`seg-btn ${tab === 'member' ? 'active' : ''}`}
             onClick={() => {
               setTab('member');
@@ -101,9 +118,12 @@ export function LoginView({ configured, capabilities, onSuccess }: LoginViewProp
             Member Sign-In
           </button>
           <button
+            id="login-tab-admin"
             type="button"
             role="tab"
+            tabIndex={tab === 'admin' ? 0 : -1}
             aria-selected={tab === 'admin'}
+            aria-controls="login-panel-admin"
             className={`seg-btn ${tab === 'admin' ? 'active' : ''}`}
             onClick={() => {
               setTab('admin');
@@ -127,7 +147,7 @@ export function LoginView({ configured, capabilities, onSuccess }: LoginViewProp
         )}
 
         {tab === 'member' && (
-          <div className="stack">
+          <div id="login-panel-member" role="tabpanel" aria-labelledby="login-tab-member" className="stack">
             {hasOAuth && (
               <div className="stack-sm">
                 {capabilities?.googleOAuth && (
@@ -207,7 +227,14 @@ export function LoginView({ configured, capabilities, onSuccess }: LoginViewProp
         )}
 
         {tab === 'admin' && (
-          <form className="stack" onSubmit={handlePasswordSubmit} autoComplete="on">
+          <form
+            id="login-panel-admin"
+            role="tabpanel"
+            aria-labelledby="login-tab-admin"
+            className="stack"
+            onSubmit={handlePasswordSubmit}
+            autoComplete="on"
+          >
             <div className="field">
               <label htmlFor="admin-email">Admin Email</label>
               <input

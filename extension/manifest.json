@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Suprasūtā Media Extractor",
-  "version": "5.0.0",
-  "version_name": "20261226.5.0",
+  "version": "7.3.0",
+  "version_name": "20261227.7.3",
   "description": "Grab visible media (video/audio/images) on your active tab via one-click activeTab + collect clean links from 8 social platforms. Least-privilege MV3.",
   "icons": {
     "16": "icons/AN_icon_16_dark.png",
@@ -46,6 +46,6 @@
     "https://www.threads.com/*"
   ],
   "content_security_policy": {
-    "extension_pages": "script-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+    "extension_pages": "script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
   }
 }
