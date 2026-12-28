@@ -1233,7 +1233,7 @@ export function App() {
         <footer className="footer">
           <p>
             © 2026 Suprasūtā · Free for personal, non-commercial use only ·{' '}
-            <span className="mono">v20261228.7.4</span>
+            <span className="mono">v20261229.7.5</span>
           </p>
           <p className="footer-legal">{PERSONAL_USE_NOTICE}</p>
         </footer>

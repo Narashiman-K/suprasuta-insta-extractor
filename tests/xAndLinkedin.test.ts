@@ -35,6 +35,13 @@ describe('X (Twitter) & LinkedIn URL Normalization + SSRF Safety', () => {
     const li3 = normalizeLinkedInUrl('https://lnkd.in/dXyZ1234');
     expect(li3.ok).toBe(true);
     expect(li3.data?.canonicalUrl).toBe('https://lnkd.in/dXyZ1234');
+
+    const li4 = normalizeLinkedInUrl('https://lnkd.in/p/g_34dPtP?utm_source=share');
+    expect(li4.ok).toBe(true);
+    expect(li4.data?.platform).toBe('linkedin');
+    expect(li4.data?.canonicalUrl).toBe('https://lnkd.in/p/g_34dPtP');
+    expect(li4.data?.shortcode).toBe('g_34dPtP');
+    expect(li4.data?.strippedParams).toEqual(['utm_source']);
   });
 
   it('rejects spoofed X/LinkedIn URLs and validates CDN allowlist', () => {
@@ -113,5 +120,16 @@ describe('X Syndication & LinkedIn HTML Parsers', () => {
 
     const placeholder = `<meta property="og:image" content="https://static.licdn.com/aero-v1/linkedin-bug.png" />`;
     expect(parseLinkedInHtml(placeholder, '12345', 'post', 'https://www.linkedin.com/posts/test')).toBeNull();
+
+    const pipeFormat = `
+      <meta property="og:title" content="What is the heaviest thing a leader can carry? | Leadership First | 36 comments" />
+      <meta property="og:description" content="What is the heaviest thing a leader can carry? The illusion of control. | 36 comments on LinkedIn" />
+      <meta property="og:image" content="https://media.licdn.com/dms/image/v2/feedshare-image-high-res/post.jpg" />
+    `;
+    const parsedPipe = parseLinkedInHtml(pipeFormat, '7543017417749323776', 'share', 'https://lnkd.in/p/g_34dPtP', 'smart_title');
+    expect(parsedPipe).not.toBeNull();
+    expect(parsedPipe?.username).toBe('Leadership_First');
+    expect(parsedPipe?.caption).not.toContain('36 comments on LinkedIn');
+    expect(parsedPipe?.media[0]?.filename).toBe('What_is_the_heaviest_thing_a_leader_can_carry_01.jpg');
   });
 });

@@ -17,7 +17,7 @@ const FB_ID_REGEX = /^[A-Za-z0-9._-]{4,64}$/;
 const X_STATUS_REGEX = /^\/(?:i\/web|[A-Za-z0-9_]{1,15})\/status\/(\d{5,25})(?:\/|$)/i;
 const LI_POST_REGEX = /^\/posts\/([A-Za-z0-9._%-]{6,120})(?:\/|$)/i;
 const LI_FEED_REGEX = /^\/feed\/update\/(urn:li:(?:activity|share|ugcPost):(\d{5,30}))(?:\/|$)/i;
-const LI_SHORT_REGEX = /^\/([A-Za-z0-9_-]{4,24})(?:\/|$)/;
+const LI_SHORT_REGEX = /^\/(?:(p|e)\/)?([A-Za-z0-9_-]{4,24})(?:\/|$)/i;
 const BSKY_POST_REGEX = /^\/profile\/([A-Za-z0-9.:_-]{3,80})\/post\/([A-Za-z0-9]{8,24})(?:\/|$)/i;
 const REDDIT_POST_REGEX = /^\/r\/([A-Za-z0-9_]{2,32})\/comments\/([A-Za-z0-9]{5,12})(?:\/|$)/i;
 const REDDIT_SHORT_REGEX = /^\/([A-Za-z0-9]{5,12})(?:\/|$)/i;
@@ -178,8 +178,9 @@ export function normalizeLinkedInUrl(raw: string): UrlValidationResult {
   const allParams = [...pre.parsed.searchParams.keys()];
   if (host === 'lnkd.in') {
     const sm = LI_SHORT_REGEX.exec(path);
-    if (!sm?.[1]) return { ok: false, error: 'Invalid lnkd.in link.' };
-    return { ok: true, data: { platform: 'linkedin', original: pre.trimmed, canonicalUrl: `https://lnkd.in/${sm[1]}`, shortcode: sm[1], kind: 'share', strippedParams: allParams } };
+    if (!sm?.[2]) return { ok: false, error: 'Invalid lnkd.in link.' };
+    const prefix = sm[1] ? `${sm[1].toLowerCase()}/` : '';
+    return { ok: true, data: { platform: 'linkedin', original: pre.trimmed, canonicalUrl: `https://lnkd.in/${prefix}${sm[2]}`, shortcode: sm[2], kind: 'share', strippedParams: allParams } };
   }
   const fm = LI_FEED_REGEX.exec(path);
   if (fm?.[1] && fm[2]) return { ok: true, data: { platform: 'linkedin', original: pre.trimmed, canonicalUrl: `https://www.linkedin.com/feed/update/${fm[1]}/`, shortcode: fm[2], kind: 'post', strippedParams: allParams } };

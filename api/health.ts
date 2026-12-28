@@ -3,5 +3,5 @@ import { applySecurityHeaders } from './_lib/security.js';
 
 export default function handler(_req: VercelRequest, res: VercelResponse): void {
   applySecurityHeaders(res);
-  res.status(200).json({ ok: true, service: 'suprasuta-media-extractor', version: '20261228.7.4' });
+  res.status(200).json({ ok: true, service: 'suprasuta-media-extractor', version: '20261229.7.5' });
 }

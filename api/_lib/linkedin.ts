@@ -11,8 +11,7 @@ const MAX_HTML_BYTES = 2 * 1024 * 1024;
 const FETCH_TIMEOUT_MS = 10_000;
 const MAX_REDIRECTS = 3;
 
-const DESKTOP_UA =
-  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+const APP_UA = 'SuprasutaMediaExtractor/20261229.7.5 (+https://extract.suprasuta.in)';
 
 function getMetaTag(html: string, property: string): string {
   const esc = property.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -39,10 +38,25 @@ export function parseLinkedInHtml(
   const ogImage = getMetaTag(html, 'og:image');
   const ogVideo = getMetaTag(html, 'og:video:secure_url') || getMetaTag(html, 'og:video');
 
-  const caption = (ogDesc || ogTitle || '').replace(/\s*\|\s*LinkedIn\s*$/i, '').trim().slice(0, 2200);
+  const caption = (ogDesc || ogTitle || '')
+    .replace(/\s*\|\s*(?:[\d,.]+\s+comments?\s+on\s+)?LinkedIn\s*$/i, '')
+    .trim()
+    .slice(0, 2200);
   let username = 'linkedin';
   const authorMatch = /^([A-Za-z0-9 ._-]{2,40})\s+on\s+LinkedIn/i.exec(ogTitle);
-  if (authorMatch?.[1]) username = authorMatch[1].trim().replace(/\s+/g, '_').slice(0, 32);
+  if (authorMatch?.[1]) {
+    username = authorMatch[1].trim().replace(/\s+/g, '_').slice(0, 32);
+  } else {
+    const titleParts = ogTitle.split('|').map((p) => p.trim()).filter(Boolean);
+    if (titleParts.length >= 2) {
+      const candidate = titleParts[titleParts.length - 1]?.match(/^\d[\d,.]*\s+comments?$/i)
+        ? titleParts[titleParts.length - 2]
+        : titleParts[titleParts.length - 1];
+      if (candidate && !/^linkedin$/i.test(candidate)) {
+        username = candidate.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 32) || 'linkedin';
+      }
+    }
+  }
 
   const collected: Array<{ kind: 'image' | 'video'; url: string; thumbnailUrl?: string }> = [];
   const seen = new Set<string>();
@@ -154,7 +168,7 @@ async function safeLinkedInFetch(startUrl: string): Promise<{ status: number; ur
         redirect: 'manual',
         signal: controller.signal,
         headers: {
-          'User-Agent': DESKTOP_UA,
+          'User-Agent': APP_UA,
           Accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8',
           'Accept-Language': 'en-US,en;q=0.9',
         },
@@ -244,7 +258,10 @@ export async function extractLinkedInPost(
       };
     }
     if (res.status === 200 && res.html) {
-      const parsed = parseLinkedInHtml(res.html, shortcode, kind, canonicalUrl, template);
+      const resolvedNorm = res.url && res.url !== canonicalUrl ? normalizeLinkedInUrl(res.url) : null;
+      const finalUrl = resolvedNorm?.ok && resolvedNorm.data ? resolvedNorm.data.canonicalUrl : canonicalUrl;
+      const finalCode = resolvedNorm?.ok && resolvedNorm.data ? resolvedNorm.data.shortcode : shortcode;
+      const parsed = parseLinkedInHtml(res.html, finalCode, kind, finalUrl, template);
       if (parsed) return parsed;
     }
   } catch (err) {
