@@ -52,7 +52,7 @@ function inferImageExt(url: string): string {
     const u = new URL(url);
     const fmt = u.searchParams.get('format');
     if (fmt) return safeExtension(fmt);
-    const m = /\.(jpg|jpeg|png|webp)$/i.exec(u.pathname);
+    const m = /\.(jpg|jpeg|png|webp|avif|gif)$/i.exec(u.pathname);
     if (m?.[1]) return safeExtension(m[1]);
   } catch {
     // ignore

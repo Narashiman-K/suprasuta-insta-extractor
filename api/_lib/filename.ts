@@ -1,7 +1,7 @@
 // Safe filename & CSV cell sanitization (Zip-Slip, path traversal, Windows reserved names, CSV injection)
 
 const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
-const ALLOWED_EXTENSIONS = new Set(['jpg', 'jpeg', 'png', 'webp', 'mp4']);
+const ALLOWED_EXTENSIONS = new Set(['jpg', 'jpeg', 'png', 'webp', 'avif', 'gif', 'mp4', 'webm']);
 
 export type NamingTemplate =
   | 'smart_title'
@@ -95,7 +95,11 @@ export function safeExtension(extOrMime: string | undefined | null): string {
     'image/jpg': 'jpg',
     'image/png': 'png',
     'image/webp': 'webp',
+    'image/avif': 'avif',
+    'image/gif': 'gif',
+    'image/apng': 'png',
     'video/mp4': 'mp4',
+    'video/webm': 'webm',
   };
   const mapped = mimeMap[lower.split(';')[0]?.trim() ?? ''];
   if (mapped) return mapped;

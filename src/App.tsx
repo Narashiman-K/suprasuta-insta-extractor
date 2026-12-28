@@ -757,7 +757,7 @@ export function App() {
               <div className="card-header">
                 <div>
                   <span className="card-kicker">Client-Side Only · Zero Server SSRF Risk</span>
-                  <h3>Direct Media File Link (.mp4, .mp3, .jpg, .png, .webp)</h3>
+                  <h3>Direct Media File Link (.mp4, .webm, .gif, .mp3, .jpg, .png, .webp)</h3>
                 </div>
                 <span className="chip chip-ok">Direct Browser Download</span>
               </div>
@@ -770,7 +770,7 @@ export function App() {
                   <input
                     className="input mono admin-email-input"
                     type="url"
-                    placeholder="https://example.com/lecture-notes.mp4 or .mp3 or .png"
+                    placeholder="https://example.com/animation.gif or lecture.mp4 or .mp3"
                     value={directUrl}
                     onChange={(e) => {
                       setDirectUrl(e.target.value);
@@ -1233,7 +1233,7 @@ export function App() {
         <footer className="footer">
           <p>
             © 2026 Suprasūtā · Free for personal, non-commercial use only ·{' '}
-            <span className="mono">v20261227.7.3</span>
+            <span className="mono">v20261228.7.4</span>
           </p>
           <p className="footer-legal">{PERSONAL_USE_NOTICE}</p>
         </footer>

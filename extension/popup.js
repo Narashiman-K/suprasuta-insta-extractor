@@ -46,7 +46,7 @@ const BSKY_RE = /^\/profile\/([A-Za-z0-9.:_-]{3,80})\/post\/([A-Za-z0-9]{8,24})(
 const REDDIT_RE = /^\/r\/([A-Za-z0-9_]{2,32})\/comments\/([A-Za-z0-9]{5,12})(?:\/|$)/i;
 const PIN_RE = /^\/pin\/(?:[^/]*--)?(\d{6,25})(?:\/|$)/i;
 const THREADS_RE = /^\/(?:@([A-Za-z0-9._]{1,32})\/)?(?:t|post)\/([A-Za-z0-9_-]{5,32})(?:\/|$)/i;
-const ALLOWED_EXT = new Set(['jpg', 'jpeg', 'png', 'webp', 'mp4', 'webm', 'mp3', 'wav', 'm4a', 'ogg']);
+const ALLOWED_EXT = new Set(['jpg', 'jpeg', 'png', 'webp', 'avif', 'gif', 'mp4', 'webm', 'mp3', 'wav', 'm4a', 'ogg']);
 
 let currentMedia = [];
 let currentShortcode = 'post';
@@ -638,7 +638,7 @@ async function handleGrabMedia() {
     currentMedia = rawItems.map((i, idx) => {
       const extFromUrl = (() => {
         try {
-          const m = /\.(mp4|webm|mp3|wav|m4a|ogg|jpg|jpeg|png|webp)(?:\?|$)/i.exec(new URL(i.url).pathname);
+          const m = /\.(mp4|webm|gif|avif|mp3|wav|m4a|ogg|jpg|jpeg|png|webp)(?:\?|$)/i.exec(new URL(i.url).pathname);
           return m ? m[1].toLowerCase() : '';
         } catch {
           return '';

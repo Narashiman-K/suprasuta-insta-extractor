@@ -15,9 +15,9 @@ const HANDLE_KEY = 'saveFolder';
 const PROFILE_CACHE_KEY = 'suprasuta_profile_cache_v1';
 const VAULT_FALLBACK_KEY = 'suprasuta_media_vault_v1';
 
-const PREVIEWABLE_IMAGE_EXT = new Set(['jpg', 'jpeg', 'png', 'webp']);
-const PREVIEWABLE_VIDEO_EXT = new Set(['mp4']);
-const LISTABLE_EXT = new Set(['jpg', 'jpeg', 'png', 'webp', 'mp4', 'zip', 'json', 'csv']);
+const PREVIEWABLE_IMAGE_EXT = new Set(['jpg', 'jpeg', 'png', 'webp', 'avif', 'gif']);
+const PREVIEWABLE_VIDEO_EXT = new Set(['mp4', 'webm']);
+const LISTABLE_EXT = new Set(['jpg', 'jpeg', 'png', 'webp', 'avif', 'gif', 'mp4', 'webm', 'zip', 'json', 'csv']);
 
 export type FolderPermissionState = 'granted' | 'prompt' | 'denied' | 'unsupported';
 

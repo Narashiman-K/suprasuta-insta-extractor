@@ -240,9 +240,9 @@ export function parseRedditJson(
   if (collected.length === 0) {
     const directUrl = typeof data.url_overridden_by_dest === 'string' ? data.url_overridden_by_dest : typeof data.url === 'string' ? data.url : '';
     if (directUrl && isAllowedMediaCdnUrl(directUrl)) {
-      const m = /\.(jpg|jpeg|png|webp|mp4)(?:\?|$)/i.exec(directUrl);
+      const m = /\.(jpg|jpeg|png|webp|avif|gif|mp4|webm)(?:\?|$)/i.exec(directUrl);
       const ext = m?.[1] ? safeExtension(m[1]) : 'jpg';
-      collected.push({ kind: ext === 'mp4' ? 'video' : 'image', url: directUrl, ext });
+      collected.push({ kind: ext === 'mp4' || ext === 'webm' ? 'video' : 'image', url: directUrl, ext });
     }
   }
 

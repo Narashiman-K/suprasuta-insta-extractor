@@ -1,7 +1,7 @@
 // Client-side Direct Media Link validator & saver (NEVER routes arbitrary URLs through Vercel server!)
 // Prevents SSRF / Open-Proxy abuse while still letting users download direct HTTPS .mp4/.mp3/.jpg/.png/.webp files.
 
-const DIRECT_MEDIA_EXT = new Set(['mp4', 'webm', 'mp3', 'wav', 'm4a', 'ogg', 'jpg', 'jpeg', 'png', 'webp']);
+const DIRECT_MEDIA_EXT = new Set(['mp4', 'webm', 'mp3', 'wav', 'm4a', 'ogg', 'jpg', 'jpeg', 'png', 'webp', 'avif', 'gif']);
 const WIN_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
 
 export interface ParsedDirectMedia {
@@ -55,12 +55,12 @@ export function parseDirectMediaUrl(raw: string): { ok: boolean; data?: ParsedDi
   const lastSegment = parsed.pathname.split('/').pop() ?? '';
   const dot = lastSegment.lastIndexOf('.');
   if (dot <= 0) {
-    return { ok: false, error: 'URL must end in a supported file extension (.mp4, .webm, .mp3, .wav, .m4a, .ogg, .jpg, .png, .webp).' };
+    return { ok: false, error: 'URL must end in a supported file extension (.mp4, .webm, .gif, .mp3, .wav, .m4a, .ogg, .jpg, .png, .webp, .avif).' };
   }
 
   const rawExt = lastSegment.slice(dot + 1).toLowerCase();
   if (!DIRECT_MEDIA_EXT.has(rawExt)) {
-    return { ok: false, error: `Unsupported extension ".${rawExt}". Allowed: mp4, webm, mp3, wav, m4a, ogg, jpg, png, webp.` };
+    return { ok: false, error: `Unsupported extension ".${rawExt}". Allowed: mp4, webm, gif, mp3, wav, m4a, ogg, jpg, png, webp, avif.` };
   }
 
   let stem = decodeURIComponent(lastSegment.slice(0, dot))

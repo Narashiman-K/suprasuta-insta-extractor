@@ -80,15 +80,14 @@ function unescapeJsonUrl(raw: string): string {
 }
 
 function inferExtFromUrl(url: string, kind: 'image' | 'video'): string {
-  if (kind === 'video') return 'mp4';
   try {
     const path = new URL(url).pathname.toLowerCase();
-    const match = /\.(jpg|jpeg|png|webp)$/.exec(path);
+    const match = kind === 'video' ? /\.(mp4|webm)$/.exec(path) : /\.(jpg|jpeg|png|webp|avif|gif)$/.exec(path);
     if (match?.[1]) return safeExtension(match[1]);
   } catch {
     // ignore
   }
-  return 'jpg';
+  return kind === 'video' ? 'mp4' : 'jpg';
 }
 
 function dedupeMedia(items: Array<{ kind: 'image' | 'video'; url: string; thumbnailUrl?: string; width?: number; height?: number }>): Array<{ kind: 'image' | 'video'; url: string; thumbnailUrl?: string; width?: number; height?: number }> {

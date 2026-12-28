@@ -1102,6 +1102,38 @@ a {
   }
 }
 
+/* Client-side MP4 -> GIF converter panel */
+.gif-panel {
+  border-radius: var(--radius);
+  border: 1px solid color-mix(in oklab, var(--hue-teal) 45%, var(--line-strong));
+  background: color-mix(in oklab, var(--hue-teal) 6%, var(--paper));
+  padding: 0.9rem 1rem;
+}
+
+.gif-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+  gap: 0.65rem;
+}
+
+.gif-preview-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.65rem;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--raised);
+}
+
+.gif-preview-img {
+  max-width: 100%;
+  max-height: 280px;
+  border-radius: 8px;
+  display: block;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

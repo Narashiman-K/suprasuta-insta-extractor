@@ -4,8 +4,8 @@ import JSZip from 'jszip';
 import { PERSONAL_USE_NOTICE } from './disclaimer';
 import type { ExtractedPost, VaultEntry } from './types';
 
-const ALLOWED_MEDIA_EXT = new Set(['jpg', 'jpeg', 'png', 'webp', 'mp4']);
-const ALLOWED_DOWNLOAD_EXT = new Set(['jpg', 'jpeg', 'png', 'webp', 'mp4', 'zip', 'json', 'csv']);
+const ALLOWED_MEDIA_EXT = new Set(['jpg', 'jpeg', 'png', 'webp', 'avif', 'gif', 'mp4', 'webm']);
+const ALLOWED_DOWNLOAD_EXT = new Set(['jpg', 'jpeg', 'png', 'webp', 'avif', 'gif', 'mp4', 'webm', 'zip', 'json', 'csv']);
 const WIN_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
 
 function sanitizeWithAllowlist(raw: string, allowlist: Set<string>, fallbackExt: string): string {

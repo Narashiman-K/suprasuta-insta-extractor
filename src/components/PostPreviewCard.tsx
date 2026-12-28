@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Archive, Download, ExternalLink, FileJson, Film, FolderDown, Image as ImageIcon } from 'lucide-react';
+import { Archive, Download, ExternalLink, FileJson, Film, FolderDown, Image as ImageIcon, Repeat } from 'lucide-react';
 import {
   buildSmartZipName,
   downloadPostsAsZip,
@@ -9,6 +9,7 @@ import {
 } from '../lib/export';
 import { platformLabel } from '../lib/urlNormalize';
 import type { ExtractedPost } from '../lib/types';
+import { Mp4ToGifConverter } from './Mp4ToGifConverter';
 
 interface PostPreviewCardProps {
   post: ExtractedPost;
@@ -28,6 +29,7 @@ export function PostPreviewCard({
   const [zipBusy, setZipBusy] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
   const [customTitle, setCustomTitle] = useState(() => slugifyCaptionTitle(post.caption, 52));
+  const [gifOpenIndex, setGifOpenIndex] = useState<number | null>(null);
   const zipLockRef = useRef(false);
 
   async function handleDownloadZip() {
@@ -165,10 +167,37 @@ export function PostPreviewCard({
               >
                 <Download size={14} /> Download .{item.ext}
               </button>
+              {item.kind === 'video' && (
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => setGifOpenIndex((prev) => (prev === item.index ? null : item.index))}
+                >
+                  <Repeat size={13} /> {gifOpenIndex === item.index ? 'Hide GIF Converter' : 'Convert to GIF'}
+                </button>
+              )}
             </div>
           </div>
         ))}
       </div>
+
+      {gifOpenIndex !== null && (() => {
+        const videoItem = post.media.find((m) => m.kind === 'video' && m.index === gifOpenIndex);
+        if (!videoItem) return null;
+        return (
+          <Mp4ToGifConverter
+            videoUrl={videoItem.previewUrl}
+            baseFilename={
+              slugifyCaptionTitle(customTitle || post.caption, 48)
+                ? `${slugifyCaptionTitle(customTitle || post.caption, 48)}_${String(videoItem.index).padStart(2, '0')}`
+                : videoItem.filename
+            }
+            folderName={folderName}
+            onWriteBlobToFolder={onWriteBlobToFolder}
+            onClose={() => setGifOpenIndex(null)}
+          />
+        );
+      })()}
 
       <div className="row-between">
         <div className="row">
