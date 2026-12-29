@@ -23,7 +23,8 @@ import { LoginView } from './components/LoginView';
 import { PostPreviewCard } from './components/PostPreviewCard';
 import { VaultSecurityView } from './components/VaultSecurityView';
 import { YouTubeHelperCard } from './components/YouTubeHelperCard';
-import { apiExtractPost, apiFetchMe, apiLogout } from './lib/api';
+import { apiExtractPost, apiFetchMe, apiImportMedia, apiLogout } from './lib/api';
+import { parseImportHash, type ExtensionImportPayload } from './lib/extensionImport';
 import { PERSONAL_USE_NOTICE, hasAcceptedDisclaimer } from './lib/disclaimer';
 import { parseDirectMediaUrl } from './lib/directMedia';
 import { buildMetadataCsv, downloadPostsAsZip, downloadTextFile, triggerUrlDownload } from './lib/export';
@@ -132,6 +133,10 @@ export function App() {
   const [directMsg, setDirectMsg] = useState('');
   const [directError, setDirectError] = useState('');
   const [ytBatchCopied, setYtBatchCopied] = useState('');
+  const [pendingImport, setPendingImport] = useState<ExtensionImportPayload | null>(() =>
+    parseImportHash(window.location.hash),
+  );
+  const [importNotice, setImportNotice] = useState('');
 
   // Multi link paste state
   const [multiText, setMultiText] = useState('');
@@ -167,6 +172,52 @@ export function App() {
       mounted = false;
     };
   }, []);
+
+  // Strip #import= hash from the URL bar immediately after parsing
+  useEffect(() => {
+    if (window.location.hash.startsWith('#import=')) {
+      window.history.replaceState({}, '', `${window.location.pathname}${window.location.search}`);
+    }
+  }, []);
+
+  // Once signed in, automatically sign and preview any handoff sent from the browser extension
+  useEffect(() => {
+    if (!user || !pendingImport) return;
+    let cancelled = false;
+    const payload = pendingImport;
+    setPendingImport(null);
+    setActiveTab('single');
+    setSingleBusy(true);
+    setSingleError('');
+    setImportNotice('Importing media from your browser extension…');
+
+    apiImportMedia(payload, singleTemplate)
+      .then((res) => {
+        if (cancelled) return;
+        if (!res.ok) {
+          setSingleError(res.error);
+          setImportNotice('');
+          return;
+        }
+        setSingleResult(res.data);
+        const folderLabel = savedFolder?.permissionState === 'granted' ? savedFolder.folderName : undefined;
+        setVault((prev) => addPostToVault(prev, res.data, folderLabel));
+        setImportNotice('Imported from your browser extension (zero cookies sent). Preview, rename, ZIP, or convert MP4 → GIF below.');
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setSingleError('Could not import extension media. Please try again.');
+          setImportNotice('');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setSingleBusy(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [user, pendingImport, singleTemplate, savedFolder]);
 
   // Verify auth session on load (90-day HttpOnly cookie; caches only non-sensitive profile metadata)
   useEffect(() => {
@@ -704,6 +755,12 @@ export function App() {
                   </button>
                 </div>
 
+                {importNotice && (
+                  <div className="banner banner-ok" role="status" aria-live="polite">
+                    {importNotice}
+                  </div>
+                )}
+
                 {singleError && (
                   <div className="banner banner-err stack-sm" role="alert">
                     <div>
@@ -1233,7 +1290,7 @@ export function App() {
         <footer className="footer">
           <p>
             © 2026 Suprasūtā · Free for personal, non-commercial use only ·{' '}
-            <span className="mono">v20261229.7.6</span>
+            <span className="mono">v20261230.7.7</span>
           </p>
           <p className="footer-legal">{PERSONAL_USE_NOTICE}</p>
         </footer>

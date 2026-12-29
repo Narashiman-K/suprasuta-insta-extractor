@@ -1,5 +1,6 @@
 // Safe API client — same-origin requests with credentials, strict typed errors
 
+import type { ExtensionImportPayload } from './extensionImport';
 import type { AdminSnapshot, AuthCapabilities, AuthUser, ExtractedPost, NamingTemplate } from './types';
 
 export interface AuthState {
@@ -76,6 +77,23 @@ export async function apiExtractPost(
   const data = (await res.json().catch(() => ({}))) as ExtractedPost & { ok?: boolean; error?: string; status?: string };
   if (!res.ok || !data.ok) {
     return { ok: false, error: data.error ?? `Extraction failed (HTTP ${res.status}).`, status: data.status };
+  }
+  return { ok: true, data };
+}
+
+export async function apiImportMedia(
+  payload: ExtensionImportPayload,
+  namingTemplate: NamingTemplate,
+): Promise<{ ok: true; data: ExtractedPost } | { ok: false; error: string }> {
+  const res = await fetch('/api/import-media', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...payload, namingTemplate }),
+  });
+  const data = (await res.json().catch(() => ({}))) as ExtractedPost & { ok?: boolean; error?: string };
+  if (!res.ok || !data.ok) {
+    return { ok: false, error: data.error ?? `Import failed (HTTP ${res.status}).` };
   }
   return { ok: true, data };
 }

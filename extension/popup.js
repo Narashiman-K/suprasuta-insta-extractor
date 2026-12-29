@@ -50,6 +50,7 @@ const ALLOWED_EXT = new Set(['jpg', 'jpeg', 'png', 'webp', 'avif', 'gif', 'mp4',
 
 let currentMedia = [];
 let currentShortcode = 'post';
+let currentMeta = { platform: 'instagram', canonicalUrl: '', shortcode: 'post', caption: '' };
 
 function byId(id) {
   return document.getElementById(id);
@@ -942,6 +943,13 @@ async function handleGrabMedia() {
       .slice(0, 44)
       .replace(/^_+|_+$/g, '');
     const baseLabel = cleanTitle.length >= 3 ? cleanTitle : currentShortcode;
+    const platformMap = { IG: 'instagram', FB: 'facebook', X: 'x', LI: 'linkedin', BS: 'bluesky', RD: 'reddit', PI: 'pinterest', TH: 'threads' };
+    currentMeta = {
+      platform: norm ? platformMap[norm.platform] || 'instagram' : 'instagram',
+      canonicalUrl: norm ? norm.canonicalUrl : tab.url,
+      shortcode: currentShortcode,
+      caption: String(payload?.rawTitle || '').slice(0, 600),
+    };
 
     currentMedia = rawItems.map((i, idx) => {
       const extFromUrl = (() => {
@@ -1023,6 +1031,49 @@ async function init() {
 
   byId('btn-grab-media').addEventListener('click', handleGrabMedia);
   byId('btn-collect-links').addEventListener('click', handleCollectLinks);
+  byId('btn-send-webapp').addEventListener('click', () => {
+    const sendable = currentMedia
+      .filter((item) => (item.kind === 'video' || item.kind === 'image') && isAllowedCdn(item.url))
+      .map((item) => {
+        const dot = item.filename.lastIndexOf('.');
+        const ext = dot > 0 ? item.filename.slice(dot + 1).toLowerCase() : item.kind === 'video' ? 'mp4' : 'jpg';
+        return { kind: item.kind, url: item.url, ext };
+      });
+    if (!sendable.length) {
+      showBanner('No supported social CDN video/image items to send to Web App (use Save directly for this tab).', true);
+      return;
+    }
+
+    const payloadObj = {
+      v: 1,
+      platform: currentMeta.platform,
+      canonicalUrl: currentMeta.canonicalUrl,
+      shortcode: currentMeta.shortcode,
+      caption: currentMeta.caption.slice(0, 600),
+      items: sendable.slice(0, 20),
+    };
+    const utf8 = new TextEncoder().encode(JSON.stringify(payloadObj));
+    let bin = '';
+    for (let i = 0; i < utf8.length; i += 1) bin += String.fromCharCode(utf8[i]);
+    const b64url = btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    if (b64url.length > 34000) {
+      showBanner('Too many items for a single handoff — use Download All here instead.', true);
+      return;
+    }
+
+    let origin = 'https://extract.suprasuta.in';
+    const rawAppUrl = byId('app-url').value.trim();
+    if (rawAppUrl) {
+      try {
+        const u = new URL(rawAppUrl);
+        if (u.protocol === 'https:') origin = u.origin;
+      } catch {
+        // Fallback to default origin
+      }
+    }
+    chrome.tabs.create({ url: `${origin}/#import=${b64url}` });
+    showBanner('Sent media links (zero cookies!) to Suprasūtā Web App.');
+  });
   byId('btn-download-all').addEventListener('click', () => {
     currentMedia.forEach((item, idx) => {
       setTimeout(() => triggerDownload(item, Boolean(item.allowAnyHttps)), idx * 250);

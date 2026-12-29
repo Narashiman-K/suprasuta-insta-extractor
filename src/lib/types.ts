@@ -82,7 +82,7 @@ export interface ExtractedPost {
   username: string;
   caption: string;
   timestamp?: string;
-  source?: 'embed' | 'og';
+  source?: 'embed' | 'og' | 'extension';
   mediaCount: number;
   extractedAt: string;
   media: ExtractedMediaItem[];

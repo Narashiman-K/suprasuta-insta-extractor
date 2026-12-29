@@ -1,6 +1,6 @@
 // Suprasūtā Media Extractor — Security-first Service Worker
 // Caches ONLY static shell assets. Never caches /api/* responses, auth cookies, or signed media tokens.
-const CACHE_NAME = 'suprasuta-media-shell-20261229.7.6';
+const CACHE_NAME = 'suprasuta-media-shell-20261230.7.7';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
