@@ -212,8 +212,8 @@ async function getActiveTab() {
   return tabs[0] || null;
 }
 
-// Executed inside the active Instagram tab (read-only DOM inspection of already-loaded media)
-function pageGrabMedia() {
+// Executed inside the active social tab (read-only + same-origin logged-in media lookup, never sends cookies off-device)
+async function pageGrabMedia() {
   const results = [];
   const seen = new Set();
 
@@ -246,7 +246,7 @@ function pageGrabMedia() {
     }
   }
 
-  function add(kind, url) {
+  function add(kind, url, extra = {}) {
     if (!url || !isCdn(url)) return;
     let key = url;
     try {
@@ -257,21 +257,320 @@ function pageGrabMedia() {
     }
     if (seen.has(key)) return;
     seen.add(key);
-    results.push({ kind, url });
+    results.push({ kind, url, ...extra });
   }
 
-  // Scope primarily to <article> when viewing a post modal or post page
+  function igShortcodeToMediaId(shortcode) {
+    try {
+      const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+      let id = 0n;
+      for (const ch of String(shortcode || '')) {
+        const idx = alphabet.indexOf(ch);
+        if (idx === -1) return '';
+        id = id * 64n + BigInt(idx);
+      }
+      return id > 0n ? id.toString() : '';
+    } catch {
+      return '';
+    }
+  }
+
+  function pickBestVideoVersion(versions) {
+    if (!Array.isArray(versions) || versions.length === 0) return null;
+    const valid = versions
+      .filter((v) => v && typeof v.url === 'string' && isCdn(v.url))
+      .sort((a, b) => {
+        const areaA = (Number(a.width) || 0) * (Number(a.height) || 0);
+        const areaB = (Number(b.width) || 0) * (Number(b.height) || 0);
+        if (areaB !== areaA) return areaB - areaA;
+        return (Number(b.type) || 0) - (Number(a.type) || 0);
+      });
+    return valid[0] || null;
+  }
+
+  function pickBestImageCandidate(candidates) {
+    if (!Array.isArray(candidates) || candidates.length === 0) return null;
+    const valid = candidates
+      .filter((c) => c && typeof c.url === 'string' && isCdn(c.url))
+      .sort((a, b) => (Number(b.width) || 0) * (Number(b.height) || 0) - (Number(a.width) || 0) * (Number(a.height) || 0));
+    return valid[0] || null;
+  }
+
+  function extractFromIgMediaObj(obj) {
+    const out = [];
+    if (!obj || typeof obj !== 'object') return { out, caption: '' };
+    const caption =
+      (obj.caption && typeof obj.caption.text === 'string' && obj.caption.text) ||
+      (obj.edge_media_to_caption?.edges?.[0]?.node?.text) ||
+      '';
+
+    // Carousel / sidecar posts (mixed video + image slides in exact order)
+    if (Array.isArray(obj.carousel_media) && obj.carousel_media.length > 0) {
+      for (const slide of obj.carousel_media) {
+        const bestVid = pickBestVideoVersion(slide.video_versions);
+        if (bestVid) {
+          out.push({ kind: 'video', url: bestVid.url, ext: 'mp4', tag: 'HD MP4' });
+          continue;
+        }
+        const bestImg = pickBestImageCandidate(slide.image_versions2?.candidates);
+        if (bestImg) {
+          out.push({ kind: 'image', url: bestImg.url });
+        }
+      }
+      return { out, caption };
+    }
+
+    if (Array.isArray(obj.edge_sidecar_to_children?.edges) && obj.edge_sidecar_to_children.edges.length > 0) {
+      for (const edge of obj.edge_sidecar_to_children.edges) {
+        const node = edge?.node;
+        if (!node) continue;
+        if (typeof node.video_url === 'string' && isCdn(node.video_url)) {
+          out.push({ kind: 'video', url: node.video_url, ext: 'mp4', tag: 'HD MP4' });
+        } else if (typeof node.display_url === 'string' && isCdn(node.display_url)) {
+          out.push({ kind: 'image', url: node.display_url });
+        }
+      }
+      return { out, caption };
+    }
+
+    // Single video / Reel
+    const bestVid = pickBestVideoVersion(obj.video_versions);
+    if (bestVid) {
+      out.push({ kind: 'video', url: bestVid.url, ext: 'mp4', tag: 'HD MP4' });
+      return { out, caption };
+    }
+    if (typeof obj.video_url === 'string' && isCdn(obj.video_url)) {
+      out.push({ kind: 'video', url: obj.video_url, ext: 'mp4', tag: 'HD MP4' });
+      return { out, caption };
+    }
+
+    // Single image (only if NOT a video object missing video_url)
+    const isVideoObj = obj.media_type === 2 || obj.is_video === true || obj.product_type === 'clips';
+    if (!isVideoObj) {
+      const bestImg = pickBestImageCandidate(obj.image_versions2?.candidates);
+      if (bestImg) out.push({ kind: 'image', url: bestImg.url });
+      else if (typeof obj.display_url === 'string' && isCdn(obj.display_url)) {
+        out.push({ kind: 'image', url: obj.display_url });
+      }
+    }
+
+    return { out, caption };
+  }
+
+  function findIgObjectByShortcode(rootObj, shortcode, mediaId) {
+    let nodesVisited = 0;
+    const maxNodes = 60000;
+    const stack = [{ node: rootObj, depth: 0 }];
+    while (stack.length > 0 && nodesVisited < maxNodes) {
+      const { node, depth } = stack.pop();
+      if (!node || typeof node !== 'object' || depth > 40) continue;
+      nodesVisited += 1;
+
+      if (!Array.isArray(node)) {
+        const codeMatch =
+          node.code === shortcode ||
+          node.shortcode === shortcode ||
+          (mediaId && (String(node.pk || '') === mediaId || String(node.id || '').split('_')[0] === mediaId));
+        if (
+          codeMatch &&
+          (Array.isArray(node.video_versions) ||
+            typeof node.video_url === 'string' ||
+            Array.isArray(node.carousel_media) ||
+            Array.isArray(node.edge_sidecar_to_children?.edges) ||
+            Array.isArray(node.image_versions2?.candidates))
+        ) {
+          return node;
+        }
+        const vals = Object.values(node);
+        for (let i = vals.length - 1; i >= 0; i -= 1) {
+          if (vals[i] && typeof vals[i] === 'object') stack.push({ node: vals[i], depth: depth + 1 });
+        }
+      } else {
+        for (let i = node.length - 1; i >= 0; i -= 1) {
+          if (node[i] && typeof node[i] === 'object') stack.push({ node: node[i], depth: depth + 1 });
+        }
+      }
+    }
+    return null;
+  }
+
+  function stripDashByteRange(rawUrl) {
+    try {
+      const u = new URL(rawUrl);
+      u.searchParams.delete('bytestart');
+      u.searchParams.delete('byteend');
+      return u.toString();
+    } catch {
+      return rawUrl;
+    }
+  }
+
+  function classifyDashStream(rawUrl) {
+    const lower = rawUrl.toLowerCase();
+    try {
+      const u = new URL(rawUrl);
+      const efg = u.searchParams.get('efg') || '';
+      if (efg) {
+        const pad = efg.replace(/-/g, '+').replace(/_/g, '/');
+        const decoded = atob(pad).toLowerCase();
+        if (decoded.includes('audio') || decoded.includes('mp4a')) return 'audio';
+        if (decoded.includes('video') || decoded.includes('avc') || decoded.includes('vp09') || decoded.includes('av01')) return 'video';
+      }
+    } catch {
+      // ignore malformed efg
+    }
+    if (lower.includes('audio') || lower.includes('mp4a')) return 'audio';
+    return 'video';
+  }
+
+  function grabDashFromPerformance() {
+    const dashOut = [];
+    const seenDash = new Set();
+    const perfEntries = typeof performance?.getEntriesByType === 'function' ? performance.getEntriesByType('resource') : [];
+    for (let i = perfEntries.length - 1; i >= 0; i -= 1) {
+      const name = perfEntries[i]?.name || '';
+      if (!name || !isCdn(name)) continue;
+      let pathname = '';
+      try {
+        pathname = new URL(name).pathname.toLowerCase();
+      } catch {
+        continue;
+      }
+      if (!pathname.includes('.mp4') && !pathname.includes('.m4a') && !pathname.includes('.webm')) continue;
+      const clean = stripDashByteRange(name);
+      const key = new URL(clean).pathname;
+      if (seenDash.has(key)) continue;
+      seenDash.add(key);
+      const kind = classifyDashStream(clean);
+      dashOut.push({
+        kind,
+        url: clean,
+        ext: kind === 'audio' ? 'm4a' : 'mp4',
+        tag: kind === 'audio' ? 'AUDIO' : 'VIDEO',
+      });
+      if (dashOut.length >= 4) break;
+    }
+    return dashOut;
+  }
+
+  const host = window.location.hostname.toLowerCase();
+  const igMatch = /^\/(?:[A-Za-z0-9._-]{1,32}\/)?(p|reel|reels|tv)\/([A-Za-z0-9_-]{5,32})(?:\/|$)/i.exec(window.location.pathname);
+  const isInstagram = host.endsWith('instagram.com') || host.endsWith('instagr.am');
+  const igKindRaw = igMatch?.[1]?.toLowerCase() || '';
+  const igKind = igKindRaw === 'reels' || igKindRaw === 'reel' ? 'reel' : igKindRaw === 'tv' ? 'tv' : igKindRaw === 'p' ? 'p' : '';
+  const igShortcode = igMatch?.[2] || '';
+  const isIgVideoRoute = isInstagram && (igKind === 'reel' || igKind === 'tv');
+
+  let rawTitle = '';
+  let notice = '';
+
+  // Instagram-specific exact Reel/Post resolution (fixes blob: video + random feed JPG thumbnails!)
+  if (isInstagram && igShortcode) {
+    const mediaId = igShortcodeToMediaId(igShortcode);
+
+    // Layer 1: Same-origin authenticated web endpoint inside user's own active tab (no cookies exported!)
+    if (mediaId) {
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 6000);
+        try {
+          const resp = await fetch(`https://www.instagram.com/api/v1/media/${mediaId}/info/`, {
+            method: 'GET',
+            credentials: 'same-origin',
+            signal: controller.signal,
+            headers: {
+              'X-IG-App-ID': '936619743392459',
+              Accept: 'application/json',
+            },
+          });
+          if (resp.ok) {
+            const data = await resp.json();
+            const firstItem = Array.isArray(data?.items) ? data.items[0] : null;
+            if (firstItem) {
+              const extracted = extractFromIgMediaObj(firstItem);
+              if (extracted.caption) rawTitle = extracted.caption;
+              for (const it of extracted.out) add(it.kind, it.url, it);
+              if (results.length > 0) {
+                notice = `Matched exact /${igKind}/${igShortcode} stream directly in your logged-in tab.`;
+                return { items: results.slice(0, 30), pageUrl: window.location.href, rawTitle: String(rawTitle || '').slice(0, 240), notice };
+              }
+            }
+          }
+        } finally {
+          clearTimeout(timer);
+        }
+      } catch {
+        // Fall through to embedded SSR JSON & DASH performance entries
+      }
+    }
+
+    // Layer 2: Embedded <script type="application/json"> SSR data matching this exact shortcode
+    const scripts = document.querySelectorAll('script[type="application/json"]');
+    for (const s of scripts) {
+      const txt = s.textContent || '';
+      if (!txt || (!txt.includes(igShortcode) && (!mediaId || !txt.includes(mediaId)))) continue;
+      try {
+        const parsed = JSON.parse(txt);
+        const matchObj = findIgObjectByShortcode(parsed, igShortcode, mediaId);
+        if (matchObj) {
+          const extracted = extractFromIgMediaObj(matchObj);
+          if (extracted.caption) rawTitle = extracted.caption;
+          for (const it of extracted.out) add(it.kind, it.url, it);
+          if (results.length > 0) {
+            notice = `Matched exact /${igKind}/${igShortcode} stream from page data.`;
+            return { items: results.slice(0, 30), pageUrl: window.location.href, rawTitle: String(rawTitle || '').slice(0, 240), notice };
+          }
+        }
+      } catch {
+        // Ignore non-JSON or unrelated script blocks
+      }
+    }
+
+    // Layer 3: Non-blob <video> tags or recent DASH video/audio streams from Performance Resource Timing
+    document.querySelectorAll('video').forEach((vid) => {
+      const src = vid.currentSrc || vid.getAttribute('src') || '';
+      if (src && !src.startsWith('blob:') && isCdn(src)) {
+        add('video', src, { ext: 'mp4', tag: 'MP4' });
+      }
+      vid.querySelectorAll('source').forEach((srcEl) => {
+        const ss = srcEl.getAttribute('src') || '';
+        if (ss && isCdn(ss)) add('video', ss, { ext: 'mp4', tag: 'MP4' });
+      });
+    });
+
+    if (results.length === 0) {
+      const dashStreams = grabDashFromPerformance();
+      for (const ds of dashStreams) add(ds.kind, ds.url, ds);
+      if (results.length > 0) {
+        notice = 'Found Instagram MSE video/audio stream(s) from the active player. Note: video & audio may be separate tracks.';
+      }
+    }
+
+    // CRITICAL: Never fall through to scraping 9 random background/feed JPG thumbnails on a Reel/TV page!
+    if (isIgVideoRoute) {
+      return {
+        items: results.slice(0, 10),
+        pageUrl: window.location.href,
+        rawTitle: String(rawTitle || document.title || '').slice(0, 240),
+        notice,
+        isIgVideoRoute: true,
+        shortcode: igShortcode,
+      };
+    }
+  }
+
+  // Scope primarily to <article> when viewing a post modal or post page (non-Reel routes & other platforms)
   const root = document.querySelector('article') || document;
 
   // Videos rendered directly in DOM
   root.querySelectorAll('video').forEach((vid) => {
     const src = vid.currentSrc || vid.getAttribute('src') || '';
     if (src && !src.startsWith('blob:') && isCdn(src)) {
-      add('video', src);
+      add('video', src, { ext: 'mp4', tag: 'MP4' });
     }
     vid.querySelectorAll('source').forEach((s) => {
       const ss = s.getAttribute('src') || '';
-      if (ss && isCdn(ss)) add('video', ss);
+      if (ss && isCdn(ss)) add('video', ss, { ext: 'mp4', tag: 'MP4' });
     });
   });
 
@@ -301,20 +600,22 @@ function pageGrabMedia() {
   });
 
   // Grab a readable content title from the active post caption or image alt text
-  let rawTitle = '';
-  const headingEl = root.querySelector('h1');
-  if (headingEl && headingEl.textContent) {
-    rawTitle = headingEl.textContent;
-  } else {
-    const firstImg = root.querySelector('img[alt]');
-    const alt = firstImg ? firstImg.getAttribute('alt') || '' : '';
-    if (alt && !alt.toLowerCase().includes('profile picture')) rawTitle = alt;
+  if (!rawTitle) {
+    const headingEl = root.querySelector('h1');
+    if (headingEl && headingEl.textContent) {
+      rawTitle = headingEl.textContent;
+    } else {
+      const firstImg = root.querySelector('img[alt]');
+      const alt = firstImg ? firstImg.getAttribute('alt') || '' : '';
+      if (alt && !alt.toLowerCase().includes('profile picture')) rawTitle = alt;
+    }
   }
 
   return {
     items: results.slice(0, 30),
     pageUrl: window.location.href,
     rawTitle: String(rawTitle || '').slice(0, 240),
+    notice,
   };
 }
 
@@ -442,7 +743,7 @@ function renderMediaList(items) {
     } else {
       const badge = document.createElement('div');
       badge.className = 'ext-media-thumb ext-media-badge';
-      badge.textContent = item.kind === 'audio' ? 'AUD' : 'VID';
+      badge.textContent = item.tag || (item.kind === 'audio' ? 'AUD' : 'VID');
       row.appendChild(badge);
     }
 
@@ -616,7 +917,14 @@ async function handleGrabMedia() {
     const payload = execRes[0]?.result;
     const rawItems = (payload?.items || []).filter((i) => (isGenericTab ? isSafeHttpsUrl(i.url) : isAllowedCdn(i.url)));
     if (!rawItems.length) {
-      showBanner('No direct HTTPS video, audio, or high-res images found yet on this tab.', true);
+      if (payload?.isIgVideoRoute) {
+        showBanner(
+          'Instagram did not expose the MP4 stream for this Reel yet. Let the Reel play for 1–2 seconds, then click Grab Post Media again (no random JPG thumbnails were returned).',
+          true,
+        );
+      } else {
+        showBanner('No direct HTTPS video, audio, or high-res images found yet on this tab.', true);
+      }
       currentMedia = [];
       renderMediaList([]);
       return;
@@ -630,9 +938,9 @@ async function handleGrabMedia() {
       .trim()
       .split(/\s+/)
       .slice(0, 8)
-      .join('-')
+      .join('_')
       .slice(0, 44)
-      .replace(/^-+|-+$/g, '');
+      .replace(/^_+|_+$/g, '');
     const baseLabel = cleanTitle.length >= 3 ? cleanTitle : currentShortcode;
 
     currentMedia = rawItems.map((i, idx) => {
@@ -644,17 +952,21 @@ async function handleGrabMedia() {
           return '';
         }
       })();
-      const ext = extFromUrl || (i.kind === 'video' ? 'mp4' : i.kind === 'audio' ? 'mp3' : 'jpg');
+      const ext = i.ext || extFromUrl || (i.kind === 'video' ? 'mp4' : i.kind === 'audio' ? 'm4a' : 'jpg');
       const num = String(idx + 1).padStart(2, '0');
+      const suffix = i.tag === 'AUDIO' ? '_audio' : i.tag === 'VIDEO' ? '_video' : '';
       return {
         kind: i.kind,
+        tag: i.tag,
         url: i.url,
         allowAnyHttps: isGenericTab,
-        filename: sanitizeFile(`${baseLabel}_${num}.${ext}`, ext),
+        filename: sanitizeFile(`${baseLabel}_${num}${suffix}.${ext}`, ext),
       };
     });
     renderMediaList(currentMedia);
-    showBanner(`Found ${currentMedia.length} item(s)${isGenericTab ? ' via activeTab' : ''}. Ready to save!`);
+    showBanner(
+      payload?.notice || `Found ${currentMedia.length} item(s)${isGenericTab ? ' via activeTab' : ''}. Ready to save!`,
+    );
   } catch {
     showBanner('Could not inspect this tab. Refresh the page and try again.', true);
   }
